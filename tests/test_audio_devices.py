@@ -114,6 +114,45 @@ class TestAudioDevices(unittest.TestCase):
 
         refresh_mock.assert_called_once_with()
 
+    def test_recording_probes_selected_device_before_unrelated_inputs(self):
+        raw = [dict(name=f"Mic {i}", hostapi=0, max_input_channels=1,
+                    default_samplerate=48000) for i in range(8)]
+        with (
+            patch.object(audio_devices, "_query_devices", return_value=raw),
+            patch.object(audio_devices, "_query_hostapis", return_value=[{"name": "Core Audio"}]),
+            patch.object(audio_devices, "_get_default_input_index", return_value=0),
+            patch.object(audio_devices, "_supports_input", return_value=True) as probe,
+        ):
+            selected = audio_devices.get_preferred_input_device("Core Audio::Mic 7")
+        self.assertEqual(selected.index, 7)
+        probe.assert_called_once_with(7, raw[7])
+
+    def test_recording_default_is_fresh_and_invalid_selection_falls_back(self):
+        raw = [dict(name=f"Mic {i}", hostapi=0, max_input_channels=1,
+                    default_samplerate=48000) for i in range(3)]
+        with (
+            patch.object(audio_devices, "_query_devices", return_value=raw),
+            patch.object(audio_devices, "_query_hostapis", return_value=[{"name": "Core Audio"}]),
+            patch.object(audio_devices, "_get_default_input_index", side_effect=[1, 2]),
+            patch.object(audio_devices, "_supports_input", side_effect=lambda i, d: i != 0) as probe,
+        ):
+            first = audio_devices.get_preferred_input_device("Mic 0")
+            second = audio_devices.get_preferred_input_device(None)
+        self.assertEqual(first.index, 1)
+        self.assertEqual(second.index, 2)
+        self.assertEqual([c.args[0] for c in probe.call_args_list], [0, 1, 2])
+
+    def test_recording_falls_back_to_first_usable_without_default(self):
+        raw = [dict(name=f"Mic {i}", hostapi=0, max_input_channels=1,
+                    default_samplerate=48000) for i in range(3)]
+        with (
+            patch.object(audio_devices, "_query_devices", return_value=raw),
+            patch.object(audio_devices, "_query_hostapis", return_value=[{"name": "Core Audio"}]),
+            patch.object(audio_devices, "_get_default_input_index", return_value=-1),
+            patch.object(audio_devices, "_supports_input", side_effect=lambda i, d: i == 2),
+        ):
+            self.assertEqual(audio_devices.get_preferred_input_device("missing").index, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

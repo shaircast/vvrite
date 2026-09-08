@@ -17,6 +17,11 @@ strings = {
         "automatic": "स्वचालित",
         "get_started": "शुरू करें",
     },
+    "errors": {
+        "recording_active": "रिकॉर्डिंग पहले से चल रही है।",
+        "microphone_stop": "माइक्रोफ़ोन इनपुट बंद नहीं किया जा सका।",
+        "clipboard_changed": "टेक्स्ट लिखे जाने से पहले क्लिपबोर्ड बदल गया।",
+    },
     "status": {
         "ready": "तैयार",
         "recording": "रिकॉर्डिंग...",

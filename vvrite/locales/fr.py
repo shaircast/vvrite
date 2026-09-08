@@ -17,6 +17,11 @@ strings = {
         "automatic": "Automatique",
         "get_started": "Commencer",
     },
+    "errors": {
+        "recording_active": "Un enregistrement est déjà en cours.",
+        "microphone_stop": "Impossible d’arrêter l’entrée du microphone.",
+        "clipboard_changed": "Le presse-papiers a changé avant l’écriture du texte.",
+    },
     "status": {
         "ready": "Prêt",
         "recording": "Enregistrement...",

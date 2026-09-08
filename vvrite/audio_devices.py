@@ -182,7 +182,39 @@ def get_preferred_input_device(
     devices: list[AudioInputDevice] | None = None,
 ) -> AudioInputDevice | None:
     if devices is None:
-        devices = list_input_devices()
+        # Recording needs one usable device, not a settings-menu inventory.
+        # PortAudio's format probe can take tens of milliseconds per device;
+        # probing every virtual/Bluetooth input delayed every hotkey press.
+        # Resolve fresh metadata each time so default changes still take effect.
+        raw_devices = _query_devices()
+        hostapis = _query_hostapis()
+        default_index = _get_default_input_index()
+        exact = []
+        legacy = []
+        for index, device in enumerate(raw_devices):
+            name = str(device.get("name", ""))
+            if selection and selection == make_device_id(name, _hostapi_name(device, hostapis)):
+                exact.append(index)
+            elif selection and selection == name:
+                legacy.append(index)
+        order = dict.fromkeys([*exact, *legacy, default_index, *range(len(raw_devices))])
+        for index in order:
+            if index is None or not 0 <= index < len(raw_devices):
+                continue
+            device = raw_devices[index]
+            if not _supports_input(index, device):
+                continue
+            name = str(device.get("name", f"Input {index}"))
+            hostapi_name = _hostapi_name(device, hostapis)
+            return AudioInputDevice(
+                device_id=make_device_id(name, hostapi_name),
+                name=name,
+                display_name=f"{name} [Default]" if index == default_index else name,
+                index=index,
+                hostapi_name=hostapi_name,
+                default_samplerate=int(round(float(device["default_samplerate"]))),
+            )
+        return None
 
     selected = resolve_input_device(selection, devices)
     if selected is not None:

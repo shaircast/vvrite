@@ -1,5 +1,8 @@
 """Tests for transcriber download/load split."""
 from array import array
+import os
+import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch, MagicMock
 
@@ -93,6 +96,44 @@ class TestDecodeAudio(unittest.TestCase):
             audio,
             np.array([0.25, -0.5], dtype=np.float32),
         )
+
+
+class TestMemoryTranscription(unittest.TestCase):
+    def test_native_rate_int16_scaling_and_channels(self):
+        from vvrite.transcriber import prepare_audio
+        samples = np.array([[-32768], [0], [16384], [32767]], dtype=np.int16)
+        np.testing.assert_array_equal(prepare_audio(samples, 16000),
+                                      [-1.0, 0.0, 0.5, 32767 / 32768])
+
+    def test_resampling_matches_previous_wav_decoder(self):
+        import soundfile as sf
+        from vvrite import transcriber
+        for rate in (16000, 44100, 48000):
+            with self.subTest(rate=rate), tempfile.TemporaryDirectory() as folder:
+                rng = np.random.default_rng(7)
+                pcm = rng.integers(-20000, 20000, rate, dtype=np.int16)
+                path = os.path.join(folder, "sample.wav")
+                sf.write(path, pcm, rate, subtype="PCM_16")
+                np.testing.assert_allclose(transcriber.prepare_audio(pcm, rate),
+                                           transcriber._decode_audio(path), atol=1e-6)
+
+    def test_memory_path_preserves_recognition_options_and_callbacks(self):
+        from vvrite import transcriber
+        prefs = SimpleNamespace(max_tokens=300, custom_words=" vvrite ", asr_language="ko")
+        on_partial, cancel = MagicMock(), MagicMock(return_value=False)
+        with patch.object(transcriber, "generate_text", return_value="안녕") as generate:
+            text = transcriber.transcribe_audio(np.ones(16000, dtype=np.int16), prefs=prefs,
+                                                on_partial=on_partial, should_cancel=cancel)
+        self.assertEqual(text, "안녕")
+        self.assertEqual(generate.call_args.kwargs,
+                         dict(max_tokens=300, system_prompt="Use the following spellings: vvrite",
+                              language="Korean", on_partial=on_partial, should_cancel=cancel))
+
+    def test_digital_silence_does_not_invoke_asr(self):
+        from vvrite import transcriber
+        with patch.object(transcriber, "generate_text") as generate:
+            self.assertEqual(transcriber.transcribe_audio(np.zeros(16000, dtype=np.int16)), "")
+        generate.assert_not_called()
 
 
 if __name__ == "__main__":

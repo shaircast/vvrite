@@ -17,6 +17,11 @@ strings = {
         "automatic": "自動",
         "get_started": "はじめる",
     },
+    "errors": {
+        "recording_active": "録音はすでに開始されています。",
+        "microphone_stop": "マイク入力を停止できませんでした。",
+        "clipboard_changed": "テキストの書き込み前にクリップボードが変更されました。",
+    },
     "status": {
         "ready": "準備完了",
         "recording": "録音中...",

@@ -17,6 +17,11 @@ strings = {
         "automatic": "تلقائي",
         "get_started": "ابدأ الآن",
     },
+    "errors": {
+        "recording_active": "التسجيل جارٍ بالفعل.",
+        "microphone_stop": "تعذّر إيقاف إدخال الميكروفون.",
+        "clipboard_changed": "تغيّر محتوى الحافظة قبل كتابة النص.",
+    },
     "status": {
         "ready": "جاهز",
         "recording": "جارٍ التسجيل...",

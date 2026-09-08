@@ -27,6 +27,7 @@ from AppKit import (
     NSAppearance,
     NSWorkspace,
     NSEvent,
+    NSLineBreakByTruncatingHead,
 )
 from Quartz import (
     CGWindowListCopyWindowInfo,
@@ -39,6 +40,8 @@ from Quartz import (
 W = 220
 H = 44
 CY = H / 2  # vertical center
+PARTIAL_W = 360
+PARTIAL_H = 88
 
 # Recording layout: [dot 10] 8 [timer 44] 12 [bars 38]  = 112
 REC_W = 10 + 8 + 44 + 12 + 38  # 112
@@ -58,6 +61,10 @@ class OverlayController(NSObject):
         self._timer_label = None
         self._level_bars = []
         self._status_label = None
+        self._partial_label = None
+        self._effect = None
+        self._partial_expanded = False
+        self._transcribing = False
         self._spinner = None
         self._dot = None
         self._record_start_time = 0
@@ -66,6 +73,7 @@ class OverlayController(NSObject):
         self._level_history = [0.0] * 8
         self._tick_count = 0
         self._reposition_timer = None
+        self._error_dismiss_timer = None
         self._setup_panel()
         return self
 
@@ -90,6 +98,7 @@ class OverlayController(NSObject):
 
         # Visual effect background
         effect = NSVisualEffectView.alloc().initWithFrame_(frame)
+        self._effect = effect
         effect.setMaterial_(NSVisualEffectMaterialHUDWindow)
         effect.setBlendingMode_(NSVisualEffectBlendingModeBehindWindow)
         effect.setState_(1)  # NSVisualEffectStateActive
@@ -171,6 +180,67 @@ class OverlayController(NSObject):
         self._status_label.setSelectable_(False)
         self._status_label.setHidden_(True)
         self._panel.contentView().addSubview_(self._status_label)
+
+        # Native head truncation keeps the latest words visible and lets AppKit
+        # handle composed characters, emoji and bidirectional text intact.
+        self._partial_label = NSTextField.labelWithString_("")
+        self._partial_label.setFrame_(NSMakeRect(16, 14, PARTIAL_W - 32, 22))
+        self._partial_label.setFont_(NSFont.systemFontOfSize_(14.0))
+        self._partial_label.setTextColor_(NSColor.whiteColor())
+        self._partial_label.setBezeled_(False)
+        self._partial_label.setDrawsBackground_(False)
+        self._partial_label.setEditable_(False)
+        self._partial_label.setSelectable_(False)
+        self._partial_label.setMaximumNumberOfLines_(1)
+        self._partial_label.setLineBreakMode_(NSLineBreakByTruncatingHead)
+        self._partial_label.setHidden_(True)
+        self._panel.contentView().addSubview_(self._partial_label)
+
+    @objc.python_method
+    def _set_partial_layout(self, expanded):
+        if self._partial_expanded == expanded:
+            return
+        self._partial_expanded = expanded
+        width, height = (PARTIAL_W, PARTIAL_H) if expanded else (W, H)
+        frame = self._panel.frame()
+        # Grow upward around the existing horizontal center. Do not activate a
+        # window or query the frontmost application for every token update.
+        self._panel.setFrame_display_(NSMakeRect(
+            frame.origin.x + (frame.size.width - width) / 2,
+            frame.origin.y,
+            width,
+            height,
+        ), True)
+        self._effect.setFrame_(NSMakeRect(0, 0, width, height))
+        center_y = height - CY
+        tx = (width - TRANS_W) / 2
+        self._spinner.setFrame_(NSMakeRect(tx, center_y - 8, 16, 16))
+        label_x = tx + 24
+        self._status_label.setFrame_(NSMakeRect(label_x, center_y - 10, width - label_x - 10, 20))
+
+    @objc.python_method
+    def _reset_partial(self):
+        self._partial_label.setStringValue_("")
+        self._partial_label.setHidden_(True)
+        self._set_partial_layout(False)
+
+    @objc.python_method
+    def _cancel_error_dismiss(self):
+        if self._error_dismiss_timer is not None:
+            self._error_dismiss_timer.invalidate()
+            self._error_dismiss_timer = None
+
+    @objc.typedSelector(b"v@:@")
+    def showPartial_(self, text):
+        """Show provisional ASR text without entering anything in the target app."""
+        if not self._transcribing or text is None:
+            return
+        preview = " ".join(str(text).split())
+        if not preview:
+            return
+        self._set_partial_layout(True)
+        self._partial_label.setStringValue_(preview)
+        self._partial_label.setHidden_(False)
 
     def _find_active_screen(self):
         """Return the NSScreen the user is most likely looking at.
@@ -267,6 +337,9 @@ class OverlayController(NSObject):
             bar.setHidden_(not show)
 
     def showRecording(self):
+        self._cancel_error_dismiss()
+        self._transcribing = False
+        self._reset_partial()
         self._record_start_time = time.time()
         self._tick_count = 0
         self._current_level = 0.0
@@ -287,6 +360,9 @@ class OverlayController(NSObject):
         )
 
     def showTranscribing(self):
+        self._cancel_error_dismiss()
+        self._reset_partial()
+        self._transcribing = True
         if self._update_timer:
             self._update_timer.invalidate()
             self._update_timer = None
@@ -303,6 +379,9 @@ class OverlayController(NSObject):
 
     @objc.typedSelector(b"v@:@")
     def showError_(self, message):
+        self._cancel_error_dismiss()
+        self._transcribing = False
+        self._reset_partial()
         if self._update_timer:
             self._update_timer.invalidate()
             self._update_timer = None
@@ -320,9 +399,15 @@ class OverlayController(NSObject):
         self._position_panel()
         self._panel.setAlphaValue_(1.0)
         self._panel.orderFront_(None)
-        NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
-            3.0, self, "dismiss:", None, False
+        self._error_dismiss_timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+            3.0, self, "dismissError:", None, False
         )
+
+    @objc.typedSelector(b"v@:@")
+    def dismissError_(self, timer):
+        # A timer from a previous error must never hide a newer recording.
+        if timer == self._error_dismiss_timer:
+            self.dismiss()
 
     @objc.typedSelector(b"v@:@")
     def updateDisplay_(self, timer):
@@ -357,6 +442,8 @@ class OverlayController(NSObject):
 
     @objc.typedSelector(b"v@:@")
     def dismiss_(self, _=None):
+        self._cancel_error_dismiss()
+        self._transcribing = False
         if self._update_timer:
             self._update_timer.invalidate()
             self._update_timer = None
@@ -365,6 +452,7 @@ class OverlayController(NSObject):
             self._reposition_timer = None
         self._panel.setAlphaValue_(0.0)
         self._panel.orderOut_(None)
+        self._reset_partial()
 
     def dismiss(self):
         self.dismiss_(None)

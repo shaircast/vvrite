@@ -17,6 +17,11 @@ strings = {
         "automatic": "Otomatik",
         "get_started": "Başla",
     },
+    "errors": {
+        "recording_active": "Kayıt zaten devam ediyor.",
+        "microphone_stop": "Mikrofon girişi durdurulamadı.",
+        "clipboard_changed": "Metin yazılmadan önce pano değişti.",
+    },
     "status": {
         "ready": "Hazır",
         "recording": "Kaydediliyor...",

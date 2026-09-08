@@ -17,6 +17,11 @@ strings = {
         "automatic": "Автоматически",
         "get_started": "Начать",
     },
+    "errors": {
+        "recording_active": "Запись уже идёт.",
+        "microphone_stop": "Не удалось остановить запись с микрофона.",
+        "clipboard_changed": "Содержимое буфера обмена изменилось до записи текста.",
+    },
     "status": {
         "ready": "Готов",
         "recording": "Запись...",

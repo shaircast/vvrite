@@ -1,6 +1,7 @@
 """Qwen3 ASR transcription using mlx-audio."""
 
 import os
+import threading
 
 import miniaudio
 import numpy as np
@@ -18,10 +19,12 @@ install_qwen_tokenizer_registry()
 from mlx_audio.stt.utils import load_model  # noqa: E402
 
 from vvrite.preferences import Preferences, SAMPLE_RATE  # noqa: E402
+from vvrite.qwen_inference import generate_text  # noqa: E402
 
 
 _model = None
 _warmed_up = False
+_inference_lock = threading.RLock()
 
 
 def is_model_loaded() -> bool:
@@ -102,6 +105,69 @@ def _safe_warm_up():
         print(f"Model warm-up skipped: {e}")
 
 
+def prepare_audio(samples: np.ndarray, sample_rate: int) -> np.ndarray:
+    """Convert captured mono PCM to model input without a WAV round trip."""
+    samples = np.asarray(samples)
+    if samples.ndim == 2 and samples.shape[1] == 1:
+        samples = samples[:, 0]
+    if samples.ndim != 1:
+        raise ValueError("Expected mono audio")
+    if sample_rate <= 0:
+        raise ValueError("Invalid audio sample rate")
+    if samples.dtype == np.int16:
+        audio = samples.astype(np.float32) / 32768.0
+    elif np.issubdtype(samples.dtype, np.floating):
+        audio = samples.astype(np.float32, copy=False)
+    else:
+        raise ValueError("Expected int16 or floating-point audio")
+    if not audio.size or sample_rate == SAMPLE_RATE:
+        return audio
+    output_frames = (len(audio) * SAMPLE_RATE + int(sample_rate) - 1) // int(sample_rate)
+    # convert_frames' output-size estimate can round down (44.1k) or leave an
+    # extra frame (48k). Flush its resampler with a short zero extension, then
+    # take the exact duration, matching miniaudio's WAV decoder sample-for-sample.
+    converted = miniaudio.convert_frames(
+        miniaudio.SampleFormat.FLOAT32, 1, int(sample_rate), np.pad(audio, (0, 32)).tobytes(),
+        miniaudio.SampleFormat.FLOAT32, 1, SAMPLE_RATE,
+    )
+    return np.frombuffer(converted, dtype=np.float32)[:output_frames]
+
+
+def transcribe_audio(samples: np.ndarray, sample_rate: int = SAMPLE_RATE,
+                     prefs: Preferences = None, *, on_partial=None,
+                     should_cancel=None) -> str:
+    """Transcribe in-memory microphone audio; serialize access to the MLX model."""
+    audio = prepare_audio(samples, sample_rate)
+    if not audio.size or not np.any(audio):
+        return ""
+    return _transcribe_prepared(audio, prefs, on_partial=on_partial,
+                                should_cancel=should_cancel)
+
+
+def _transcribe_prepared(audio: np.ndarray, prefs: Preferences = None, *,
+                         on_partial=None, should_cancel=None) -> str:
+    if prefs is None:
+        prefs = Preferences()
+    from vvrite.locales import ASR_LANGUAGE_MAP
+
+    kwargs = {"max_tokens": prefs.max_tokens}
+    custom_words = prefs.custom_words.strip()
+    if custom_words:
+        kwargs["system_prompt"] = f"Use the following spellings: {custom_words}"
+
+    asr_lang = prefs.asr_language
+    if asr_lang != "auto":
+        language_param = ASR_LANGUAGE_MAP.get(asr_lang)
+        if language_param is None:
+            print(f"Unknown ASR language code: {asr_lang}, falling back to auto-detect")
+        else:
+            kwargs["language"] = language_param
+
+    with _inference_lock:
+        return generate_text(_model, audio, **kwargs, on_partial=on_partial,
+                             should_cancel=should_cancel)
+
+
 def transcribe(raw_wav_path: str, prefs: Preferences = None) -> str:
     """
     Transcribe a recorded WAV with Qwen3-ASR.
@@ -109,28 +175,8 @@ def transcribe(raw_wav_path: str, prefs: Preferences = None) -> str:
     miniaudio decodes and resamples the WAV to 16 kHz mono, so no external
     ffmpeg or SciPy runtime is needed. Cleans up the temp file after processing.
     """
-    if prefs is None:
-        prefs = Preferences()
-
-    from vvrite.locales import ASR_LANGUAGE_MAP
-
     try:
-        kwargs = {"max_tokens": prefs.max_tokens}
-        custom_words = prefs.custom_words.strip()
-        if custom_words:
-            kwargs["system_prompt"] = f"Use the following spellings: {custom_words}"
-
-        asr_lang = prefs.asr_language
-        if asr_lang != "auto":
-            language_param = ASR_LANGUAGE_MAP.get(asr_lang)
-            if language_param is None:
-                print(f"Unknown ASR language code: {asr_lang}, falling back to auto-detect")
-            else:
-                kwargs["language"] = language_param
-
-        audio = _decode_audio(raw_wav_path)
-        result = _model.generate(audio, **kwargs)
-        return result.text.strip()
+        return _transcribe_prepared(_decode_audio(raw_wav_path), prefs)
     finally:
         try:
             os.unlink(raw_wav_path)

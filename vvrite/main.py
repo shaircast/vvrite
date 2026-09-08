@@ -4,6 +4,7 @@ import os
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
@@ -30,6 +31,7 @@ from vvrite.overlay import OverlayController
 from vvrite.onboarding import OnboardingWindowController
 from vvrite import transcriber, sounds, updater
 from vvrite.recorder import Recorder
+from vvrite.dictation import DictationSession
 from vvrite.clipboard import paste_and_restore, retract_text
 
 
@@ -41,9 +43,8 @@ class AppDelegate(NSObject):
         self._prefs = Preferences()
         self._recorder = Recorder()
         self._recording = False
-        # True from the moment a recording stops until its transcription+paste
-        # finishes (or errors). Guarded by _lock. Blocks a new recording from
-        # starting mid-transcription, which would corrupt the clipboard swap.
+        # Busy until the paste event is posted. Clipboard cleanup is serialized
+        # independently, so it need not block the next microphone capture.
         self._busy = False
         self._lock = threading.Lock()
         # Push-to-talk: monotonic timestamp of the current hold's start, and the
@@ -59,6 +60,9 @@ class AppDelegate(NSObject):
         self._onboarding_wc = None
         self._updater = updater.SparkleUpdater()
         self._last_dictation_text = None
+        self._capture_started_at = 0.0
+        self._dictation = None
+        self._dictation_id = 0
         return self
 
     def applicationDidFinishLaunching_(self, notification):
@@ -226,14 +230,12 @@ class AppDelegate(NSObject):
                 return
             # Accidental tap: discard the recording instead of transcribing silence.
             self._recording = False
+            self._busy = True
+            if self._dictation:
+                self._dictation.cancel()
 
         try:
-            raw_path = self._recorder.stop()
-            if raw_path:
-                try:
-                    os.unlink(raw_path)
-                except OSError:
-                    pass
+            self._recorder.discard()
         except RuntimeError:
             pass
 
@@ -243,11 +245,31 @@ class AppDelegate(NSObject):
 
     def _start_recording(self):
         self._recording = True
-        sounds.play(self._prefs.sound_start, self._prefs.start_volume)
+        requested_at = time.monotonic()
+        self._dictation_id += 1
+        session_id = self._dictation_id
+        # Freeze recognition options for this utterance, including any prefixes
+        # processed while the Settings window might still be edited.
+        prefs = SimpleNamespace(max_tokens=self._prefs.max_tokens,
+                                custom_words=self._prefs.custom_words,
+                                asr_language=self._prefs.asr_language)
+        last_preview_at = 0.0
 
-        self.performSelectorOnMainThread_withObject_waitUntilDone_(
-            "showRecordingUI:", None, False
-        )
+        def transcribe(samples, rate, **callbacks):
+            return transcriber.transcribe_audio(samples, rate, prefs, **callbacks)
+
+        def preview(text):
+            nonlocal last_preview_at
+            if self._recording or self._dictation_id != session_id:
+                return
+            now = time.monotonic()
+            if now - last_preview_at >= 0.05:
+                last_preview_at = now
+                self.performSelectorOnMainThread_withObject_waitUntilDone_(
+                    "transcriptionPartial:", (session_id, text), False
+                )
+
+        self._dictation = DictationSession(transcribe, on_partial=preview)
 
         def level_cb(level):
             self.performSelectorOnMainThread_withObject_waitUntilDone_(
@@ -258,33 +280,42 @@ class AppDelegate(NSObject):
             self._recorder.start(
                 device=self._prefs.mic_device,
                 level_callback=level_cb,
+                audio_callback=self._dictation.feed,
+            )
+            self._capture_started_at = time.monotonic()
+            NSLog(f"vvrite latency capture_start_ms={(self._capture_started_at - requested_at) * 1000:.1f}")
+            self.performSelectorOnMainThread_withObject_waitUntilDone_(
+                "showRecordingUI:", None, False
             )
         except RuntimeError as e:
+            self._dictation.cancel()
             self._recording = False
+            self._busy = True
             self.performSelectorOnMainThread_withObject_waitUntilDone_(
                 "showErrorUI:", str(e), False
             )
 
     def _stop_recording(self):
-        # Called with _lock held. Mark busy until transcription+paste completes
-        # so a new recording can't start and race the in-flight clipboard swap.
+        # Called with _lock held. Keep model work serialized until paste dispatch.
+        stopped_at = time.monotonic()
         self._recording = False
         self._busy = True
-        sounds.play(self._prefs.sound_stop, self._prefs.stop_volume)
 
         self.performSelectorOnMainThread_withObject_waitUntilDone_(
             "showTranscribingUI:", None, False
         )
 
         try:
-            raw_path = self._recorder.stop()
+            audio = self._recorder.stop_audio()
         except RuntimeError as e:
+            self._dictation.cancel()
             self.performSelectorOnMainThread_withObject_waitUntilDone_(
                 "showErrorUI:", str(e), False
             )
             return
 
-        if raw_path is None:
+        if audio is None:
+            self._dictation.cancel()
             self.performSelectorOnMainThread_withObject_waitUntilDone_(
                 "transcriptionComplete:", None, False
             )
@@ -292,24 +323,45 @@ class AppDelegate(NSObject):
 
         threading.Thread(
             target=self._transcribe_and_paste,
-            args=(raw_path,),
+            args=(audio, stopped_at, self._dictation),
             daemon=True,
         ).start()
 
-    def _transcribe_and_paste(self, raw_path: str):
+    @objc.python_method
+    def _transcribe_and_paste(self, audio, stopped_at, session):
+        pasted = False
         try:
-            text = transcriber.transcribe(raw_path, self._prefs)
+            prepared_at = time.monotonic()
+            text = session.finish(audio)
+            transcribed_at = time.monotonic()
             if text:
-                paste_and_restore(text)
-                self._last_dictation_text = text
-                self.performSelectorOnMainThread_withObject_waitUntilDone_(
-                    "transcriptionComplete:", text, False
-                )
+                def on_paste():
+                    nonlocal pasted
+                    pasted = True
+                    self._last_dictation_text = text
+                    posted_at = time.monotonic()
+                    NSLog(
+                        f"vvrite latency audio_ms={(prepared_at - stopped_at) * 1000:.1f} "
+                        f"finish_ms={(transcribed_at - prepared_at) * 1000:.1f} "
+                        f"paste_ms={(posted_at - transcribed_at) * 1000:.1f} "
+                        f"stop_to_paste_ms={(posted_at - stopped_at) * 1000:.1f} "
+                        f"segments={session.completed_segments} fallback={session.used_fallback}"
+                    )
+                    self.performSelectorOnMainThread_withObject_waitUntilDone_(
+                        "transcriptionComplete:", text, False
+                    )
+
+                paste_and_restore(text, on_paste=on_paste)
             else:
                 self.performSelectorOnMainThread_withObject_waitUntilDone_(
                     "transcriptionComplete:", None, False
                 )
         except Exception as e:
+            if pasted:
+                # A new recording may already be active. Late cleanup failure
+                # must not reset its UI/state or paste the previous text twice.
+                NSLog(f"Clipboard cleanup failed: {e}")
+                return
             self.performSelectorOnMainThread_withObject_waitUntilDone_(
                 "showErrorUI:", str(e), False
             )
@@ -318,6 +370,7 @@ class AppDelegate(NSObject):
 
     @objc.typedSelector(b"v@:@")
     def showRecordingUI_(self, _):
+        sounds.play(self._prefs.sound_start, self._prefs.start_volume)
         self._overlay.showRecording()
         self._status_bar.setStatus_("recording")
         self._status_bar.setRecording_(True)
@@ -328,9 +381,18 @@ class AppDelegate(NSObject):
 
     @objc.typedSelector(b"v@:@")
     def showTranscribingUI_(self, _):
+        sounds.play(self._prefs.sound_stop, self._prefs.stop_volume)
         self._overlay.showTranscribing()
+        if self._dictation and self._dictation.latest_text:
+            self._overlay.showPartial_(self._dictation.latest_text)
         self._status_bar.setStatus_("transcribing")
         self._status_bar.setRecording_(False)
+
+    @objc.typedSelector(b"v@:@")
+    def transcriptionPartial_(self, payload):
+        session_id, text = payload
+        if self._busy and not self._recording and session_id == self._dictation_id:
+            self._overlay.showPartial_(text)
 
     @objc.typedSelector(b"v@:@")
     def showErrorUI_(self, message):
@@ -353,14 +415,12 @@ class AppDelegate(NSObject):
             if not self._recording:
                 return
             self._recording = False
+            self._busy = True
+            if self._dictation:
+                self._dictation.cancel()
 
         try:
-            raw_path = self._recorder.stop()
-            if raw_path:
-                try:
-                    os.unlink(raw_path)
-                except OSError:
-                    pass
+            self._recorder.discard()
         except RuntimeError:
             pass
 

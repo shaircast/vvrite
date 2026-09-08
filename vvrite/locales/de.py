@@ -17,6 +17,11 @@ strings = {
         "automatic": "Automatisch",
         "get_started": "Loslegen",
     },
+    "errors": {
+        "recording_active": "Eine Aufnahme läuft bereits.",
+        "microphone_stop": "Der Mikrofoneingang konnte nicht gestoppt werden.",
+        "clipboard_changed": "Die Zwischenablage wurde vor dem Schreiben des Textes geändert.",
+    },
     "status": {
         "ready": "Bereit",
         "recording": "Aufnahme...",
