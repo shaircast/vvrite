@@ -1,7 +1,14 @@
 """vvrite macOS app — entry point."""
 
-import os
 import sys
+
+# Before the other imports: in the packaged app, Python's multiprocessing helper
+# is this executable run again, and must not become a second vvrite.
+from vvrite.helper_process import run_if_requested
+
+run_if_requested(sys.argv)
+
+import os
 import threading
 import time
 from types import SimpleNamespace
