@@ -18,7 +18,7 @@ OPTIONS = {
     "plist": {
         "CFBundleName": "vvrite",
         "CFBundleIdentifier": APP_BUNDLE_IDENTIFIER,
-        "CFBundleShortVersionString": "1.0.9",  # keep in sync with vvrite/__init__.__version__
+        "CFBundleShortVersionString": "1.1.0",  # keep in sync with vvrite/__init__.__version__
         "CFBundleVersion": "10",
         "LSUIElement": True,
         "NSMicrophoneUsageDescription": (
