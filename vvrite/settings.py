@@ -41,19 +41,20 @@ from AppKit import (
 )
 from Foundation import NSLog, NSURL, NSTimer
 
-from vvrite import launch_at_login, sounds
+from vvrite import launch_at_login, sounds, tinyasr
 from vvrite.audio_devices import (
     get_default_input_device,
     list_input_devices,
     resolve_input_device,
 )
 from vvrite.locales import t, SUPPORTED_LANGUAGES
+from vvrite.model_choices import model_choices
 from vvrite.widgets import ShortcutField, format_shortcut, active_shortcut
 
 
 # Layout constants for the tabbed settings window.
 WIN_W = 480
-CONTENT_H = 300
+CONTENT_H = 350
 MARGIN = 24
 LABEL_W = 120
 CTRL_X = MARGIN + LABEL_W + 12  # 156
@@ -96,6 +97,10 @@ class SettingsWindowController(NSObject):
         self._mic_device_ids = [None]
         self._login_checkbox = None
         self._custom_words_field = None
+        self._vocabulary_popup = None
+        self._vocabulary_edit_button = None
+        self._vocabulary_ids = []
+        self._vocabulary_editor = None
         self._start_sound_popup = None
         self._stop_sound_popup = None
         self._start_volume_slider = None
@@ -104,6 +109,9 @@ class SettingsWindowController(NSObject):
         self._stop_volume_label = None
         self._ui_lang_popup = None
         self._asr_lang_popup = None
+        self._model_popup = None
+        self._model_hint = None
+        self._model_choices = []
         self._build_window()
         return self
 
@@ -400,19 +408,22 @@ class SettingsWindowController(NSObject):
         self._asr_lang_popup.addItemWithTitle_(t("common.automatic"))
         for code, native_name in SUPPORTED_LANGUAGES:
             self._asr_lang_popup.addItemWithTitle_(native_name)
-        current_asr = self._prefs.asr_language
-        if current_asr == "auto":
-            self._asr_lang_popup.selectItemAtIndex_(0)
-        else:
-            selected = 0
-            for i, (code, _) in enumerate(SUPPORTED_LANGUAGES):
-                if code == current_asr:
-                    selected = i + 1
-                    break
-            self._asr_lang_popup.selectItemAtIndex_(selected)
         self._asr_lang_popup.setTarget_(self)
         self._asr_lang_popup.setAction_("asrLanguageChanged:")
         content.addSubview_(self._asr_lang_popup)
+
+        y -= 34
+        self._add_field_label(content, y, t("settings.model.title"))
+        self._model_popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
+            NSMakeRect(CTRL_X, y, CTRL_W, 24), False
+        )
+        self._model_popup.setTarget_(self)
+        self._model_popup.setAction_("modelChanged:")
+        content.addSubview_(self._model_popup)
+
+        y -= 22
+        self._model_hint = self._add_hint(content, y, "", x=MARGIN)
+        self._refresh_model_controls()
 
         # Custom Words
         y -= 44
@@ -430,16 +441,25 @@ class SettingsWindowController(NSObject):
         y -= 22
         self._add_hint(content, y, t("settings.custom_words.hint"), x=MARGIN)
 
-        # Model
-        y -= 40
-        self._add_header(content, y, t("settings.model.title"))
-
-        y -= 28
-        model_label = NSTextField.labelWithString_(self._prefs.model_id)
-        model_label.setFrame_(NSMakeRect(MARGIN, y, WIN_W - 2 * MARGIN, 20))
-        model_label.setTextColor_(NSColor.secondaryLabelColor())
-        model_label.setFont_(NSFont.systemFontOfSize_(11.0))
-        content.addSubview_(model_label)
+        y -= 38
+        self._add_field_label(content, y, t("settings.vocabulary.label"))
+        self._vocabulary_popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
+            NSMakeRect(CTRL_X, y, 204, 24), False
+        )
+        self._vocabulary_popup.setTarget_(self)
+        self._vocabulary_popup.setAction_("vocabularyChanged:")
+        content.addSubview_(self._vocabulary_popup)
+        self._vocabulary_edit_button = NSButton.alloc().initWithFrame_(
+            NSMakeRect(CTRL_X + 208, y, 92, 24)
+        )
+        self._vocabulary_edit_button.setTitle_(t("settings.vocabulary.edit"))
+        self._vocabulary_edit_button.setBezelStyle_(NSBezelStyleRounded)
+        self._vocabulary_edit_button.setTarget_(self)
+        self._vocabulary_edit_button.setAction_("editVocabulary:")
+        content.addSubview_(self._vocabulary_edit_button)
+        self._populate_vocabularies()
+        y -= 22
+        self._add_hint(content, y, t("settings.vocabulary.applies"), x=MARGIN)
 
     def _build_system_tab(self, content):
         y = CONTENT_H - 36
@@ -625,6 +645,8 @@ class SettingsWindowController(NSObject):
     def showWindow_(self, sender):
         self._populate_mics()
         self._populate_sounds()
+        self._populate_vocabularies()
+        self._refresh_model_controls()
         self._window.makeKeyAndOrderFront_(sender)
         NSApp.activateIgnoringOtherApps_(True)
         self._permission_timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
@@ -645,9 +667,73 @@ class SettingsWindowController(NSObject):
             return
         self._prefs.custom_words = self._custom_words_field.stringValue()
 
+    @objc.python_method
+    def _populate_vocabularies(self):
+        if self._vocabulary_popup is None:
+            return
+        popup = self._vocabulary_popup
+        popup.removeAllItems()
+        popup.addItemWithTitle_(t("settings.vocabulary.none"))
+        self._vocabulary_ids = [""]
+        selected = 0
+        active_id = self._prefs.active_vocabulary_id
+        for profile in self._prefs.project_vocabularies:
+            # Adding menu items directly preserves distinct profiles with the
+            # same display name (NSPopUpButton.addItemWithTitle_ replaces them).
+            item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+                profile["name"], None, ""
+            )
+            popup.menu().addItem_(item)
+            self._vocabulary_ids.append(profile["id"])
+            if profile["id"] == active_id:
+                selected = len(self._vocabulary_ids) - 1
+        popup.menu().addItem_(NSMenuItem.separatorItem())
+        self._vocabulary_ids.append(None)
+        popup.menu().addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+            t("settings.vocabulary.new"), None, ""
+        ))
+        self._vocabulary_ids.append(None)
+        popup.selectItemAtIndex_(selected)
+        self._vocabulary_edit_button.setEnabled_(selected > 0)
+
+    @objc.typedSelector(b"v@:@")
+    def vocabularyChanged_(self, sender):
+        index = sender.indexOfSelectedItem()
+        if index < 0 or index >= len(self._vocabulary_ids):
+            return
+        profile_id = self._vocabulary_ids[index]
+        if profile_id is None:
+            self._populate_vocabularies()
+            self.performSelector_withObject_afterDelay_("newVocabulary:", None, 0.0)
+            return
+        self._prefs.active_vocabulary_id = profile_id
+        self._populate_vocabularies()
+
+    @objc.typedSelector(b"v@:@")
+    def newVocabulary_(self, sender):
+        self._open_vocabulary_editor("")
+
+    @objc.typedSelector(b"v@:@")
+    def editVocabulary_(self, sender):
+        profile_id = self._prefs.active_vocabulary_id
+        if profile_id:
+            self._open_vocabulary_editor(profile_id)
+
+    @objc.python_method
+    def _open_vocabulary_editor(self, profile_id):
+        from vvrite.vocabulary_editor import VocabularyEditor
+
+        self._save_custom_words()
+        self._vocabulary_editor = VocabularyEditor.alloc().init()
+        self._vocabulary_editor.configure(
+            self._prefs, profile_id, self._populate_vocabularies
+        )
+        self._vocabulary_editor.present(self._window)
+
     @objc.typedSelector(b"v@:@")
     def pollPermissions_(self, timer):
         self._update_permissions()
+        self._refresh_model_controls()  # the startup load may have finished
 
     def _update_hotkey_display(self):
         delegate = NSApp.delegate()
@@ -713,11 +799,60 @@ class SettingsWindowController(NSObject):
     @objc.typedSelector(b"v@:@")
     def asrLanguageChanged_(self, sender):
         index = sender.indexOfSelectedItem()
-        if index == 0:
-            self._prefs.asr_language = "auto"
+        code = "auto" if index == 0 else SUPPORTED_LANGUAGES[index - 1][0]
+        if self._prefs.model_id == tinyasr.MODEL_ID:
+            # Languages are different model files; "auto" is all of them.
+            self._switch_model(self._prefs.model_id, code)
         else:
-            code = SUPPORTED_LANGUAGES[index - 1][0]
             self._prefs.asr_language = code
+            self._refresh_model_controls()  # the size of TinyASR depends on it
+
+    @objc.typedSelector(b"v@:@")
+    def modelChanged_(self, sender):
+        model_id = self._model_choices[sender.indexOfSelectedItem()][0]
+        self._switch_model(model_id, self._prefs.asr_language)
+
+    @objc.python_method
+    def _switch_model(self, model_id, asr_language):
+        """Ask the app to load it; the choice is saved only when that succeeds."""
+        delegate = NSApp.delegate()
+        if (model_id, asr_language) != (self._prefs.model_id, self._prefs.asr_language) \
+                and hasattr(delegate, "switchModel"):
+            delegate.switchModel(model_id, asr_language, self._refresh_model_controls)
+        self._refresh_model_controls()
+
+    @objc.python_method
+    def _refresh_model_controls(self):
+        """Show the current, or currently loading, model and recognition language."""
+        if self._model_popup is None:
+            return
+        delegate = NSApp.delegate()
+        if hasattr(delegate, "modelChoice"):
+            model_id, asr_language, activity = delegate.modelChoice()
+        else:
+            model_id, asr_language, activity = (
+                self._prefs.model_id, self._prefs.asr_language, None
+            )
+
+        choices = model_choices(self._prefs.model_id, asr_language)
+        if choices != self._model_choices:
+            self._model_choices = choices
+            self._model_popup.removeAllItems()
+            for _, title, _ in choices:
+                self._model_popup.addItemWithTitle_(title)
+        index = [choice[0] for choice in choices].index(model_id)
+        hint_key = choices[index][2]
+        if activity is not None:
+            hint_key = f"onboarding.model.{activity}"
+        self._model_popup.selectItemAtIndex_(index)
+        self._model_popup.setEnabled_(activity is None)
+        self._model_hint.setStringValue_(t(hint_key) if hint_key else "")
+
+        codes = ["auto"] + [code for code, _ in SUPPORTED_LANGUAGES]
+        self._asr_lang_popup.selectItemAtIndex_(
+            codes.index(asr_language) if asr_language in codes else 0
+        )
+        self._asr_lang_popup.setEnabled_(activity is None)
 
     @objc.typedSelector(b"v@:@")
     def loginToggled_(self, sender):

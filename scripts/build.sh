@@ -15,6 +15,8 @@ SPARKLE_ENABLED="${SPARKLE_ENABLED:-1}"
 SPARKLE_VENDOR_DIR="${SPARKLE_VENDOR_DIR:-$ROOT_DIR/vendor/Sparkle}"
 SPARKLE_FRAMEWORK="$SPARKLE_VENDOR_DIR/Sparkle.framework"
 SPARKLE_KEY_ACCOUNT="${SPARKLE_KEY_ACCOUNT:-vvrite-shaircast}"
+# 0 builds without TinyASR, which is GPL-3.0-or-later (see README, License).
+export TINYASR_ENABLED="${TINYASR_ENABLED:-1}"
 # Public EdDSA key for the vvrite-shaircast signing key (verify with
 # `vendor/Sparkle/bin/generate_keys --account vvrite-shaircast -p`). Defaulted
 # here so release builds work without exporting it each time; update this if the
@@ -116,6 +118,11 @@ EOF
 
     echo "▸ Preparing Sparkle..."
     "$ROOT_DIR/scripts/prepare_sparkle.sh"
+fi
+
+if [[ "$TINYASR_ENABLED" != "0" ]]; then
+    echo "▸ Preparing TinyASR..."
+    "$ROOT_DIR/scripts/prepare_tinyasr.sh"
 fi
 
 # ── Step 0.5: Backward-compatible metallib ────────────────────

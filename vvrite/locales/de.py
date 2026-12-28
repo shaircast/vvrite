@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "Modell",
+            "language": "Erkennungssprache",
             "checking_size": "Größe wird überprüft...",
             "size_gb": "~{size_gb:.1f} GB Download",
+            "size_mb": "~{size_mb:.0f} MB Download",
             "size_unknown": "Größe unbekannt",
             "downloading": "Wird heruntergeladen...",
             "loading": "Modell wird geladen...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "Modell",
+            "qwen_hint": "Am genauesten, aber deutlich größer.",
+            "tinyasr_hint": "Klein und schnell, etwas ungenauer. Eine Sprache pro Satz.",
+        },
+        "vocabulary": {
+            "label": "Projekt",
+            "none": "Kein Projekt",
+            "new": "Neues Projekt…",
+            "edit": "Bearbeiten…",
+            "title": "Projektwortschatz",
+            "name": "Projektname",
+            "words": "Genaue Schreibweisen",
+            "hint": "Schreibweisen mit Kommas oder Zeilenumbrüchen trennen, z. B. useAuth, refreshToken. Maximal {words} Wörter / {chars} Zeichen.",
+            "applies": "Gilt ab der nächsten Aufnahme zusammen mit eigenen Wörtern.",
+            "save": "Speichern",
+            "cancel": "Abbrechen",
+            "delete": "Löschen",
+            "delete_title": "Dieses Projekt löschen?",
+            "delete_hint": "Seine gespeicherten Schreibweisen werden entfernt. Globale eigene Wörter bleiben erhalten.",
+            "invalid_name": "Projektnamen mit 1–{chars} Zeichen ohne Steuerzeichen eingeben.",
+            "invalid_words": "Schreibweisen mit Kommas oder Zeilenumbrüchen trennen, ohne Steuerzeichen: maximal {words} Wörter / {chars} Zeichen.",
+            "limit": "Maximal {count} Projekte möglich. Bitte zuerst ein Projekt löschen.",
         },
         "custom_words": {
             "title": "Benutzerdefinierte Wörter",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "Modell-Laden fehlgeschlagen",
+            "offline": "Das Modell konnte nicht heruntergeladen werden. Prüfen Sie Ihre Internetverbindung.",
         },
     },
     "overlay": {

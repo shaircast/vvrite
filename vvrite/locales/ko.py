@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "모델",
+            "language": "인식 언어",
             "checking_size": "크기 확인 중...",
             "size_gb": "~{size_gb:.1f} GB 다운로드",
+            "size_mb": "~{size_mb:.0f} MB 다운로드",
             "size_unknown": "크기 알 수 없음",
             "downloading": "다운로드 중...",
             "loading": "모델 로딩 중...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "모델",
+            "qwen_hint": "가장 정확하지만 용량이 큽니다.",
+            "tinyasr_hint": "작고 빠르지만 정확도는 조금 낮습니다. 문장마다 한 언어만 인식합니다.",
+        },
+        "vocabulary": {
+            "label": "프로젝트",
+            "none": "선택 안 함",
+            "new": "프로젝트 만들기…",
+            "edit": "편집…",
+            "title": "프로젝트 용어",
+            "name": "프로젝트 이름",
+            "words": "정확한 표기",
+            "hint": "쉼표나 줄바꿈으로 구분하세요. 예: useAuth, refreshToken. 최대 {words}개 단어 / {chars}자.",
+            "applies": "다음 녹음부터 사용자 단어와 함께 적용됩니다.",
+            "save": "저장",
+            "cancel": "취소",
+            "delete": "삭제",
+            "delete_title": "이 프로젝트를 삭제할까요?",
+            "delete_hint": "프로젝트에 저장된 표기가 삭제됩니다. 공통 사용자 단어는 유지됩니다.",
+            "invalid_name": "제어 문자 없이 1~{chars}자로 프로젝트 이름을 입력하세요.",
+            "invalid_words": "제어 문자 없이 쉼표나 줄바꿈으로 표기를 구분하세요. 최대 {words}개 단어 / {chars}자.",
+            "limit": "최대 {count}개 프로젝트를 저장할 수 있습니다. 먼저 프로젝트를 삭제하세요.",
         },
         "custom_words": {
             "title": "사용자 지정 단어",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "모델 로딩 실패",
+            "offline": "모델을 다운로드하지 못했습니다. 인터넷 연결을 확인하세요.",
         },
     },
     "overlay": {

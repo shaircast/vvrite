@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "Modello",
+            "language": "Lingua di riconoscimento",
             "checking_size": "Verifica dimensione...",
             "size_gb": "~{size_gb:.1f} GB da scaricare",
+            "size_mb": "~{size_mb:.0f} MB da scaricare",
             "size_unknown": "Dimensione sconosciuta",
             "downloading": "Download in corso...",
             "loading": "Caricamento modello...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "Modello",
+            "qwen_hint": "Il più preciso, ma molto più grande.",
+            "tinyasr_hint": "Piccolo e veloce, meno preciso. Una lingua per frase.",
+        },
+        "vocabulary": {
+            "label": "Progetto",
+            "none": "Nessun progetto",
+            "new": "Nuovo progetto…",
+            "edit": "Modifica…",
+            "title": "Vocabolario del progetto",
+            "name": "Nome del progetto",
+            "words": "Grafie esatte",
+            "hint": "Separa le grafie con virgole o a capo, ad es. useAuth, refreshToken. Massimo {words} parole / {chars} caratteri.",
+            "applies": "Con le parole personalizzate dalla prossima registrazione.",
+            "save": "Salva",
+            "cancel": "Annulla",
+            "delete": "Elimina",
+            "delete_title": "Eliminare questo progetto?",
+            "delete_hint": "Le grafie salvate saranno rimosse. Le parole personalizzate globali resteranno.",
+            "invalid_name": "Inserisci un nome da 1 a {chars} caratteri, senza caratteri di controllo.",
+            "invalid_words": "Separa le grafie con virgole o a capo, senza caratteri di controllo: massimo {words} parole / {chars} caratteri.",
+            "limit": "Puoi salvare fino a {count} progetti. Elimina prima un progetto.",
         },
         "custom_words": {
             "title": "Parole personalizzate",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "Caricamento del modello fallito",
+            "offline": "Impossibile scaricare il modello. Controlla la connessione a Internet.",
         },
     },
     "overlay": {

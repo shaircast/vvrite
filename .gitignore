@@ -5,8 +5,11 @@ dist/
 .eggs/
 __pycache__/
 *.pyc
+.research/
 .superpowers/
 vendor/Sparkle/
+vendor/tinyasr/
+.env
 
 # Agent guidance docs — kept local only (AGENTS.md is the source; CLAUDE.md symlinks to it)
 AGENTS.md

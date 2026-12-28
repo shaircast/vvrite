@@ -36,6 +36,8 @@
 
 - **온디바이스 변환** — mlx-audio를 통해 Qwen3-ASR이 실행되며, 클라우드 API가 필요 없습니다
 - **다국어 지원** — 기본 Qwen3-ASR 모델이 30개 언어와 22개 중국어 방언의 언어 식별 및 변환을 지원하며, vvrite는 변환 언어를 하나로 고정하지 않습니다
+- **모델 선택** — 정확한 Qwen3-ASR (2.3 GB) 또는 작고 빠른 TinyASR (한 언어 약 40 MB, 자동 감지 약 300 MB)을 설정 → 언어에서 고를 수 있습니다
+- **사용자 지정 단어와 프로젝트** — 자주 쓰는 이름과 용어를 등록하고, 프로젝트마다 따로 관리합니다
 - **전역 단축키** — 어떤 앱에서든 실행 가능하며, 설정에서 변경할 수 있습니다
 - **두 가지 녹음 모드** — *토글* (눌러서 시작/중지) 또는 *푸시투토크* (오른쪽 `⌘` 같은 단일 보조 키도 가능, 누른 채로 말하기) 중 선택할 수 있으며, 각 모드마다 별도의 단축키를 가집니다
 - **메뉴 막대 앱** — 상태 막대에 조용히 자리 잡습니다
@@ -48,13 +50,29 @@
 
 vvrite는 [`mlx-community/Qwen3-ASR-1.7B-8bit`](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit)을 사용합니다. 이 모델은 [`Qwen/Qwen3-ASR-1.7B`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)의 MLX 변환 버전입니다. 공식 Qwen 모델 카드에 따르면, Qwen3-ASR-1.7B은 30개 언어와 22개 중국어 방언의 언어 식별 및 음성 인식을 지원합니다.
 
-지원 언어에는 한국어, 영어, 일본어, 중국어, 광둥어, 아랍어, 독일어, 프랑스어, 스페인어, 포르투갈어, 인도네시아어, 이탈리아어, 러시아어, 태국어, 베트남어, 터키어, 힌디어, 말레이어, 네덜란드어, 스웨덴어, 덴마크어, 핀란드어, 폴란드어, 체코어, 필리핀어, 페르시아어, 그리스어, 헝가리어, 마케도니아어, 루마니아어가 포함되며, 중국어 지역 방언도 지원됩니다. vvrite는 이 체크포인트를 mlx-audio를 통해 직접 사용하며 특정 인식 언어를 강제하지 않으므로, 모델이 지원하는 언어라면 다국어 받아쓰기가 잘 작동합니다.
+지원 언어에는 한국어, 영어, 일본어, 중국어, 광둥어, 아랍어, 독일어, 프랑스어, 스페인어, 포르투갈어, 인도네시아어, 이탈리아어, 러시아어, 태국어, 베트남어, 터키어, 힌디어, 말레이어, 네덜란드어, 스웨덴어, 덴마크어, 핀란드어, 폴란드어, 체코어, 필리핀어, 페르시아어, 그리스어, 헝가리어, 마케도니아어, 루마니아어가 포함되며, 중국어 지역 방언도 지원됩니다. vvrite는 이 모델을 mlx-audio로 실행합니다. 인식 언어는 설정에서 고를 수 있고, 기본값은 자동 감지입니다.
+
+### TinyASR
+
+온보딩이나 설정 → 언어 → 모델에서 [TinyASR](https://github.com/dkaraush/tinyasr)을 대신 선택할 수 있습니다. CPU에서 실행되며 vvrite의 인식 언어 설정을 그대로 따릅니다.
+
+- **언어를 지정하면** 그 언어의 파일만 약 40 MB 내려받습니다.
+- **자동이면** vvrite가 지원하는 14개 언어 전체와 언어 감지 모델을 약 300 MB 내려받습니다. 녹음마다 말한 언어를 감지해 인식하고, 잠시 쉬었다가 다른 언어로 말한 문장도 대체로 그 언어로 인식합니다. 다만 나머지보다 훨씬 작게 말한 경우 등에는 놓칠 수 있습니다. 약 1.5초보다 짧은 음성은 언어를 구분하기 어려울 수 있으며, 이때는 직전 언어로 간주합니다.
+
+문장마다 한 언어로 인식하므로, 한국어 문장에 섞인 영어 용어는 소리 나는 대로 적히는 경우가 많습니다. 사용자 지정 단어와 프로젝트 용어를 등록하면 일부 나아집니다. 합성 한국어 음성 12개로 확인했을 때 등록한 영어 용어 24개 중 TinyASR은 8개, Qwen3-ASR은 9개를 정확히 적었습니다.
+
+| FLEURS 녹음의 문자 오류율 | Qwen3-ASR | TinyASR |
+|---|---:|---:|
+| 한국어 녹음 48개 | **3.56%** | 4.40% |
+| 영어 녹음 30개 | **3.31%** | 4.68% |
+
+사전 없이 낭독 음성(FLEURS dev)으로 확인한 소규모 결과이며 전체 벤치마크가 아닙니다.
 
 ## 요구 사항
 
 - 빌드된 .app은 Apple Silicon (M1/M2/M3/M4) 탑재 macOS 15 이상; 소스에서 빌드 시 macOS 13 이상
-- ASR 모델용 디스크 공간 약 2 GB
-- 소스에서 실행 시 `ffmpeg` 필요
+- ASR 모델용 디스크 공간: Qwen3-ASR 2.3 GB 또는 TinyASR 40–300 MB
+- TinyASR 빌드용 [Rust](https://rustup.rs) (소스에서 실행할 때는 선택 사항)
 - 마이크 권한
 - 손쉬운 사용 권한 (전역 단축키용)
 
@@ -69,7 +87,7 @@ cd vvrite
 
 # 의존성 설치
 pip install -r requirements.txt
-brew install ffmpeg
+./scripts/prepare_tinyasr.sh  # 선택 사항: 모델 목록에 TinyASR 추가
 
 # 실행
 python -m vvrite
@@ -103,20 +121,22 @@ open dist/vvrite.dmg
 첫 실행 시 온보딩 마법사가 다음을 안내합니다:
 1. 마이크 및 손쉬운 사용 권한 부여
 2. 선호하는 단축키 설정
-3. ASR 모델 다운로드 (약 1.7 GB)
+3. 인식 언어와 ASR 모델 선택 및 다운로드 (2.3 GB, TinyASR은 40–300 MB)
 
 ## 기술 스택
 
 | 구성 요소 | 기술 |
 |---|---|
 | UI | PyObjC (AppKit, Quartz) |
-| ASR 모델 | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) |
-| 추론 | Apple Silicon GPU에서 [mlx-audio](https://github.com/ml-explore/mlx-audio) |
-| 오디오 | sounddevice + ffmpeg |
+| ASR 모델 | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) 또는 [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) |
+| 추론 | Apple Silicon GPU에서 [mlx-audio](https://github.com/ml-explore/mlx-audio), CPU에서 [tinyasr](https://github.com/dkaraush/tinyasr) |
+| 오디오 | sounddevice |
 | 패키징 | PyInstaller |
 
 ## 라이선스
 
 MIT — 자세한 내용은 [LICENSE](LICENSE)를 참조하세요.
 
-이 앱은 [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) 라이선스의 [ffmpeg](https://ffmpeg.org/)을 번들로 포함합니다. ffmpeg 소스 코드는 https://ffmpeg.org/download.html 에서 받을 수 있습니다. ASR 모델 [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit)은 Apache 2.0 라이선스입니다.
+ASR 모델 [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit)은 Apache 2.0 라이선스입니다.
+
+배포판은 GNU GPL v3 이상 라이선스인 [TinyASR](https://github.com/dkaraush/tinyasr) 라이브러리를 포함하므로, 배포판 전체가 GPL v3로 배포됩니다. 라이브러리는 [`scripts/prepare_tinyasr.sh`](scripts/prepare_tinyasr.sh)에 고정된 커밋을 수정 없이 빌드한 것이며, 모델도 같은 라이선스입니다. `TINYASR_ENABLED=0 ./scripts/build.sh`로 제외하고 빌드할 수 있습니다. vvrite 자체 소스 코드는 MIT 라이선스를 유지합니다.

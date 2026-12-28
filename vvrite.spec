@@ -39,6 +39,13 @@ info_plist = {
 if SPARKLE_PUBLIC_ED_KEY:
     info_plist["SUPublicEDKey"] = SPARKLE_PUBLIC_ED_KEY
 
+# TinyASR (GPL-3.0-or-later), built by scripts/prepare_tinyasr.sh.
+# TINYASR_ENABLED=0 leaves it out; the app then offers only Qwen3-ASR.
+tinyasr_binaries, tinyasr_datas = [], []
+if os.environ.get("TINYASR_ENABLED", "1") != "0":
+    tinyasr_binaries.append(("vendor/tinyasr/libtinyasr.dylib", "vvrite"))
+    tinyasr_datas.append(("vendor/tinyasr/LICENSE", "vvrite/licenses/tinyasr"))
+
 soundfile_data_dir = Path(soundfile.__file__).resolve().parent / "_soundfile_data"
 mlx_package_dir = Path(next(iter(mlx.__path__))).resolve()
 mlx_lib_dir = mlx_package_dir / "lib"
@@ -57,8 +64,8 @@ pyobjc_hiddenimports = (
 a = Analysis(
     ["vvrite/main.py"],
     pathex=[],
-    binaries=[],
-    datas=[
+    binaries=tinyasr_binaries,
+    datas=tinyasr_datas + [
         # soundfile needs libsndfile
         (str(soundfile_data_dir), "_soundfile_data"),
         # MLX Metal shaders and native libs

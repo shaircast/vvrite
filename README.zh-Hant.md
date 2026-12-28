@@ -36,6 +36,8 @@
 
 - **裝置端轉錄** — 透過 mlx-audio 執行 Qwen3-ASR，無需雲端 API
 - **多語言支援** — 預設的 Qwen3-ASR 模型支援 30 種語言和 22 種中文方言的語言辨識與轉錄，vvrite 不會將轉錄鎖定為單一語言
+- **可選模型** — 準確的 Qwen3-ASR（2.3 GB）或小巧快速的 [TinyASR](https://github.com/dkaraush/tinyasr)（單一語言約 40 MB，自動偵測約 300 MB），在設定 → 語言中選擇
+- **自訂詞彙與專案** — 登記常用的名稱和術語，並可按專案分別管理
 - **全域快速鍵** — 可在任何應用程式中觸發，可在設定中自訂
 - **兩種錄音模式** — *切換*（按一下開始／停止）或*按住說話*（按住即可說話，甚至可使用單一輔助鍵，例如右側 `⌘`），各自擁有獨立的快速鍵
 - **選單列應用程式** — 安靜地常駐在狀態列中
@@ -53,8 +55,8 @@ vvrite 使用 [`mlx-community/Qwen3-ASR-1.7B-8bit`](https://huggingface.co/mlx-c
 ## 系統需求
 
 - 預建 .app 需要搭載 Apple Silicon（M1/M2/M3/M4）的 macOS 15 或更高版本；從原始碼建置時 macOS 13 或更高版本
-- ASR 模型需要約 2 GB 磁碟空間
-- 從原始碼執行時需要安裝 `ffmpeg`
+- ASR 模型所需磁碟空間：Qwen3-ASR 為 2.3 GB，TinyASR 為 40–300 MB
+- 建置 TinyASR 需要 [Rust](https://rustup.rs)（從原始碼執行時可選）
 - 麥克風權限
 - 輔助使用權限（用於全域快速鍵）
 
@@ -69,7 +71,7 @@ cd vvrite
 
 # 安裝相依套件
 pip install -r requirements.txt
-brew install ffmpeg
+./scripts/prepare_tinyasr.sh  # 可選：將 TinyASR 加入模型清單
 
 # 執行
 python -m vvrite
@@ -98,20 +100,22 @@ open dist/vvrite.dmg
 首次啟動時，入門精靈將引導你完成以下步驟：
 1. 授予麥克風和輔助使用權限
 2. 設定你偏好的快速鍵
-3. 下載 ASR 模型（約 1.7 GB）
+3. 選擇辨識語言和 ASR 模型並下載（2.3 GB，TinyASR 為 40–300 MB）
 
 ## 技術堆疊
 
 | 元件 | 技術 |
 |---|---|
 | UI | PyObjC (AppKit, Quartz) |
-| ASR 模型 | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) |
-| 推論 | 在 Apple Silicon GPU 上執行 [mlx-audio](https://github.com/ml-explore/mlx-audio) |
-| 音訊 | sounddevice + ffmpeg |
+| ASR 模型 | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) 或 [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) |
+| 推論 | 在 Apple Silicon GPU 上執行 [mlx-audio](https://github.com/ml-explore/mlx-audio)；在 CPU 上執行 [tinyasr](https://github.com/dkaraush/tinyasr) |
+| 音訊 | sounddevice |
 | 封裝 | PyInstaller |
 
 ## 授權條款
 
 MIT — 詳情請參閱 [LICENSE](LICENSE)。
 
-本應用程式捆綁了 [ffmpeg](https://ffmpeg.org/)，其遵循 [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) 授權條款。ffmpeg 原始碼可在 https://ffmpeg.org/download.html 取得。ASR 模型 [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) 遵循 Apache 2.0 授權條款。
+ASR 模型 [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) 遵循 Apache 2.0 授權條款。
+
+發行版本包含以 GNU GPL v3 或更新版本授權的 [TinyASR](https://github.com/dkaraush/tinyasr) 程式庫，因此整體以 [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) 散布。該程式庫由 [`scripts/prepare_tinyasr.sh`](scripts/prepare_tinyasr.sh) 中固定的提交未經修改建置而成，其模型採用相同的授權條款。使用 `TINYASR_ENABLED=0 ./scripts/build.sh` 可在不包含它的情況下建置。vvrite 自身的原始碼仍採用 MIT 授權條款。

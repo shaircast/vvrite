@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "Modèle",
+            "language": "Langue de reconnaissance",
             "checking_size": "Vérification de la taille...",
             "size_gb": "~{size_gb:.1f} Go à télécharger",
+            "size_mb": "~{size_mb:.0f} Mo à télécharger",
             "size_unknown": "Taille inconnue",
             "downloading": "Téléchargement...",
             "loading": "Chargement du modèle...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "Modèle",
+            "qwen_hint": "Le plus précis, mais bien plus volumineux.",
+            "tinyasr_hint": "Léger et rapide, un peu moins précis. Une langue par phrase.",
+        },
+        "vocabulary": {
+            "label": "Projet",
+            "none": "Aucun projet",
+            "new": "Nouveau projet…",
+            "edit": "Modifier…",
+            "title": "Vocabulaire du projet",
+            "name": "Nom du projet",
+            "words": "Graphies exactes",
+            "hint": "Séparez les graphies par des virgules ou des retours à la ligne, p. ex. useAuth, refreshToken. Maximum : {words} mots / {chars} caractères.",
+            "applies": "Avec les mots personnalisés dès le prochain enregistrement.",
+            "save": "Enregistrer",
+            "cancel": "Annuler",
+            "delete": "Supprimer",
+            "delete_title": "Supprimer ce projet ?",
+            "delete_hint": "Ses graphies enregistrées seront supprimées. Les mots personnalisés globaux seront conservés.",
+            "invalid_name": "Saisissez un nom de 1 à {chars} caractères, sans caractères de contrôle.",
+            "invalid_words": "Séparez les graphies par des virgules ou des retours à la ligne, sans caractères de contrôle : {words} mots / {chars} caractères maximum.",
+            "limit": "Vous pouvez enregistrer {count} projets au maximum. Supprimez-en un.",
         },
         "custom_words": {
             "title": "Mots personnalisés",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "Échec du chargement du modèle",
+            "offline": "Impossible de télécharger le modèle. Vérifiez votre connexion Internet.",
         },
     },
     "overlay": {

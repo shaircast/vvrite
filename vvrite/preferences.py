@@ -1,5 +1,7 @@
 """User preferences backed by NSUserDefaults."""
 
+import json
+
 from Foundation import NSBundle, NSProcessInfo, NSUserDefaults
 from Quartz import (
     kCGEventFlagMaskAlternate,
@@ -7,6 +9,7 @@ from Quartz import (
 )
 
 from vvrite import APP_BUNDLE_IDENTIFIER
+from vvrite.vocabulary import normalize_profiles
 
 APP_DEFAULTS_DOMAIN = APP_BUNDLE_IDENTIFIER
 _LEGACY_DEFAULTS_DOMAINS = ("com.vvrite.app", "python3", "python")
@@ -34,6 +37,8 @@ _DEFAULTS = {
     "stop_volume": 1.0,
     "onboarding_completed": False,
     "custom_words": "",
+    "project_vocabularies": "[]",
+    "active_vocabulary_id": "",
     "auto_update_check": True,
     "asr_language": "auto",
 }
@@ -254,6 +259,40 @@ class Preferences:
     @custom_words.setter
     def custom_words(self, value: str):
         self._set("custom_words", value)
+
+    @property
+    def project_vocabularies(self) -> list[dict]:
+        raw = self._get("project_vocabularies")
+        if not isinstance(raw, str):
+            return []
+        try:
+            return normalize_profiles(json.loads(raw))
+        except (TypeError, ValueError, RecursionError):
+            return []
+
+    @project_vocabularies.setter
+    def project_vocabularies(self, value: list[dict]):
+        profiles = normalize_profiles(value)
+        self._set("project_vocabularies", json.dumps(profiles, ensure_ascii=False))
+        active = self._get("active_vocabulary_id")
+        if not isinstance(active, str) or active not in {profile["id"] for profile in profiles}:
+            self._set("active_vocabulary_id", "")
+
+    @property
+    def active_vocabulary_id(self) -> str:
+        value = self._get("active_vocabulary_id")
+        if isinstance(value, str) and any(
+            profile["id"] == value for profile in self.project_vocabularies
+        ):
+            return value
+        return ""
+
+    @active_vocabulary_id.setter
+    def active_vocabulary_id(self, value: str):
+        valid = isinstance(value, str) and any(
+            profile["id"] == value for profile in self.project_vocabularies
+        )
+        self._set("active_vocabulary_id", value if valid else "")
 
     @property
     def onboarding_completed(self) -> bool:

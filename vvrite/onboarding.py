@@ -36,6 +36,7 @@ from Foundation import NSURL, NSTimer
 from vvrite.locales import t, set_locale, SUPPORTED_LANGUAGES
 from vvrite.widgets import AppBundleDragView, ShortcutField, packaged_app_bundle_path
 from vvrite import transcriber
+from vvrite.model_choices import model_choices
 
 # Window dimensions
 _WIDTH = 460
@@ -86,11 +87,13 @@ class OnboardingWindowController(NSObject):
         self._progress_bar = None
         self._progress_label = None
         self._size_label = None
-        self._error_label = None
-        self._retry_btn = None
         self._download_btn = None
         self._load_retries = 0
         self._local_model_path = None
+        self._model_popup = None
+        self._model_choices = []
+        self._asr_lang_popup = None
+        self._model_activity = None  # or "downloading", "loading"
         self._lang_popup = None
         self._acc_status = None
         self._mic_status = None
@@ -292,7 +295,7 @@ class OnboardingWindowController(NSObject):
         if self._step == _PERMISSIONS:
             self._next_btn.setEnabled_(self._all_permissions_granted())
         elif self._step == _MODEL:
-            self._next_btn.setEnabled_(transcriber.is_model_loaded())
+            self._next_btn.setEnabled_(self._selected_model_loaded())
         else:
             self._next_btn.setEnabled_(True)
 
@@ -670,18 +673,35 @@ class OnboardingWindowController(NSObject):
 
     # --- Step 5: Model Download ---
 
+    @objc.python_method
+    def _selected_model_loaded(self):
+        return transcriber.is_model_loaded(transcriber.selected_model(self._prefs))
+
     def _build_model(self):
         area = self._content_area
-        self._add_header(
+        language = self._prefs.asr_language
+        self._model_choices = model_choices(self._prefs.model_id, language)
+        index = [choice[0] for choice in self._model_choices].index(self._prefs.model_id)
+        hint_key = self._model_choices[index][2]
+        controls_top = self._add_header(
             area,
             _STEP_SYMBOLS[_MODEL],
             t("onboarding.model.title"),
-            self._prefs.model_id,
+            t(hint_key) if hint_key else "",
         )
 
-        # Size label
-        self._size_label = NSTextField.labelWithString_(t("onboarding.model.checking_size"))
-        self._size_label.setFrame_(NSMakeRect(_MARGIN, 150, _CONTENT_W, 18))
+        codes = ["auto"] + [code for code, _ in SUPPORTED_LANGUAGES]
+        self._asr_lang_popup, self._model_popup = self._add_popup_rows(area, controls_top - 16, (
+            (t("onboarding.model.language"),
+             [t("common.automatic")] + [name for _, name in SUPPORTED_LANGUAGES],
+             codes.index(language) if language in codes else 0, "asrLanguageChanged:"),
+            (t("settings.model.title"),
+             [title for _, title, _ in self._model_choices], index, "modelChanged:"),
+        ))
+
+        # Download size
+        self._size_label = NSTextField.labelWithString_("")
+        self._size_label.setFrame_(NSMakeRect(_MARGIN, controls_top - 76, _CONTENT_W, 18))
         self._size_label.setFont_(NSFont.systemFontOfSize_(11.0))
         self._size_label.setTextColor_(NSColor.secondaryLabelColor())
         self._size_label.setAlignment_(1)
@@ -689,33 +709,21 @@ class OnboardingWindowController(NSObject):
 
         # Progress bar (hidden initially)
         self._progress_bar = NSProgressIndicator.alloc().initWithFrame_(
-            NSMakeRect(_MARGIN, 120, _CONTENT_W, 8)
+            NSMakeRect(_MARGIN, 90, _CONTENT_W, 8)
         )
         self._progress_bar.setStyle_(NSProgressIndicatorStyleBar)
-        self._progress_bar.setMinValue_(0.0)
-        self._progress_bar.setMaxValue_(100.0)
+        self._progress_bar.setIndeterminate_(True)
         self._progress_bar.setHidden_(True)
         area.addSubview_(self._progress_bar)
 
-        # Progress text
-        self._progress_label = NSTextField.labelWithString_("")
-        self._progress_label.setFrame_(NSMakeRect(_MARGIN, 98, _CONTENT_W, 18))
+        # Progress text, or the error in its place
+        self._progress_label = NSTextField.wrappingLabelWithString_("")
+        self._progress_label.setFrame_(NSMakeRect(_MARGIN, 54, _CONTENT_W, 32))
         self._progress_label.setFont_(NSFont.systemFontOfSize_(11.0))
-        self._progress_label.setTextColor_(NSColor.secondaryLabelColor())
         self._progress_label.setAlignment_(1)
-        self._progress_label.setHidden_(True)
         area.addSubview_(self._progress_label)
 
-        # Error label (hidden)
-        self._error_label = NSTextField.labelWithString_("")
-        self._error_label.setFrame_(NSMakeRect(_MARGIN, 74, _CONTENT_W, 18))
-        self._error_label.setFont_(NSFont.systemFontOfSize_(11.0))
-        self._error_label.setTextColor_(NSColor.systemRedColor())
-        self._error_label.setAlignment_(1)
-        self._error_label.setHidden_(True)
-        area.addSubview_(self._error_label)
-
-        # Download button
+        # Download button, "Retry" after an error
         self._download_btn = NSButton.alloc().initWithFrame_(
             NSMakeRect((_WIDTH - 120) / 2.0, 18, 120, 32)
         )
@@ -725,28 +733,100 @@ class OnboardingWindowController(NSObject):
         self._download_btn.setAction_("downloadClicked:")
         area.addSubview_(self._download_btn)
 
-        # Retry button (hidden)
-        self._retry_btn = NSButton.alloc().initWithFrame_(
-            NSMakeRect((_WIDTH - 90) / 2.0, 18, 90, 32)
+        model_id = transcriber.selected_model(self._prefs)
+        if self._model_activity is not None:  # came back to this step meanwhile
+            self._show_model_activity(self._model_activity)
+        elif transcriber.is_model_loaded(model_id):
+            self._show_model_message(t("onboarding.model.ready"))
+        elif transcriber.is_model_cached(model_id):
+            self._start_model("loading")  # nothing to download, so nothing to ask
+        if self._model_activity != "loading" and not transcriber.is_model_loaded(model_id):
+            self._size_label.setStringValue_(t("onboarding.model.checking_size"))
+            threading.Thread(target=self._fetch_model_size, daemon=True).start()
+
+    @objc.python_method
+    def _add_popup_rows(self, area, y, rows):
+        """Add rows of a label and a popup, together centered in the window."""
+        labels = []
+        for text, _, _, _ in rows:
+            label = NSTextField.labelWithString_(text)
+            label.setFont_(NSFont.systemFontOfSize_(12.0))
+            label.setTextColor_(NSColor.secondaryLabelColor())
+            label.setAlignment_(2)  # right
+            label.sizeToFit()
+            labels.append(label)
+        label_w = max(label.frame().size.width for label in labels)
+        x = (_WIDTH - label_w - 8 - 220) / 2.0
+
+        popups = []
+        for label, (_, titles, index, action) in zip(labels, rows):
+            label.setFrame_(NSMakeRect(x, y + 3, label_w, 18))
+            area.addSubview_(label)
+            popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
+                NSMakeRect(x + label_w + 8, y, 220, 26), False
+            )
+            popup.addItemsWithTitles_(titles)
+            popup.selectItemAtIndex_(index)
+            popup.setTarget_(self)
+            popup.setAction_(action)
+            area.addSubview_(popup)
+            popups.append(popup)
+            y -= 34
+        return popups
+
+    @objc.typedSelector(b"v@:@")
+    def asrLanguageChanged_(self, sender):
+        index = sender.indexOfSelectedItem()
+        self._prefs.asr_language = "auto" if index == 0 else SUPPORTED_LANGUAGES[index - 1][0]
+        self._load_retries = 0
+        self._show_step(_MODEL)
+
+    @objc.typedSelector(b"v@:@")
+    def modelChanged_(self, sender):
+        self._prefs.model_id = self._model_choices[sender.indexOfSelectedItem()][0]
+        self._load_retries = 0
+        self._show_step(_MODEL)
+
+    @objc.python_method
+    def _show_model_activity(self, activity):
+        """Show and remember what is running; nothing can be chosen meanwhile."""
+        self._model_activity = activity
+        if self._step != _MODEL:
+            return  # shown when the user comes back to this step
+        for popup in (self._asr_lang_popup, self._model_popup):
+            popup.setEnabled_(activity is None)
+        self._download_btn.setHidden_(True)
+        self._progress_bar.setHidden_(activity is None)
+        if activity is not None:
+            self._progress_bar.startAnimation_(None)
+            self._progress_label.setTextColor_(NSColor.secondaryLabelColor())
+            self._progress_label.setStringValue_(t(f"onboarding.model.{activity}"))
+
+    @objc.python_method
+    def _show_model_message(self, text, retry_action=None, error=False):
+        """Show how it ended, with a Retry button if there is something to retry."""
+        self._show_model_activity(None)
+        if self._step != _MODEL:
+            return
+        self._progress_label.setTextColor_(
+            NSColor.systemRedColor() if error else NSColor.secondaryLabelColor()
         )
-        self._retry_btn.setTitle_(t("common.retry"))
-        self._retry_btn.setBezelStyle_(NSBezelStyleRounded)
-        self._retry_btn.setTarget_(self)
-        self._retry_btn.setAction_("downloadClicked:")
-        self._retry_btn.setHidden_(True)
-        area.addSubview_(self._retry_btn)
+        self._progress_label.setStringValue_(text)
+        if retry_action is not None:
+            self._download_btn.setTitle_(t("common.retry"))
+            self._download_btn.setAction_(retry_action)
+            self._download_btn.setHidden_(False)
 
-        # If the model is already loaded (e.g. navigating back), reflect that.
-        if transcriber.is_model_loaded():
-            self._download_btn.setHidden_(True)
-            self._progress_label.setHidden_(False)
-            self._progress_label.setStringValue_(t("onboarding.model.ready"))
-
-        # Check model size in background
-        threading.Thread(target=self._fetch_model_size, daemon=True).start()
+    @objc.python_method
+    def _start_model(self, activity):
+        self._show_model_activity(activity)
+        threading.Thread(target=self._do_download, daemon=True).start()
 
     def _fetch_model_size(self):
-        size = transcriber.get_model_size(self._prefs.model_id)
+        model_id = transcriber.selected_model(self._prefs)
+        size = transcriber.get_model_size(model_id)
+        if model_id != transcriber.selected_model(self._prefs):
+            return  # another model was chosen meanwhile
         self.performSelectorOnMainThread_withObject_waitUntilDone_(
             "updateSizeLabel:", str(size), False
         )
@@ -756,7 +836,10 @@ class OnboardingWindowController(NSObject):
         if self._size_label is None:
             return
         size = int(size_str)
-        if size > 0:
+        if 0 < size < 1024 ** 3:
+            mb = size / (1024 ** 2)
+            self._size_label.setStringValue_(t("onboarding.model.size_mb", size_mb=mb))
+        elif size > 0:
             gb = size / (1024 ** 3)
             self._size_label.setStringValue_(t("onboarding.model.size_gb", size_gb=gb))
         else:
@@ -764,23 +847,15 @@ class OnboardingWindowController(NSObject):
 
     @objc.typedSelector(b"v@:@")
     def downloadClicked_(self, sender):
-        self._download_btn.setHidden_(True)
-        self._retry_btn.setHidden_(True)
-        self._error_label.setHidden_(True)
-        self._progress_bar.setHidden_(False)
-        self._progress_bar.setIndeterminate_(True)
-        self._progress_bar.startAnimation_(None)
-        self._progress_label.setHidden_(False)
-        self._progress_label.setStringValue_(t("onboarding.model.downloading"))
-        threading.Thread(target=self._do_download, daemon=True).start()
+        self._start_model("downloading")
 
     def _do_download(self):
-        model_id = self._prefs.model_id
+        model_id = transcriber.selected_model(self._prefs)
         try:
             local_path = transcriber.download_model(model_id)
         except Exception as e:
             self.performSelectorOnMainThread_withObject_waitUntilDone_(
-                "downloadFailed:", str(e), False
+                "downloadFailed:", transcriber.error_text(e), False
             )
             return
 
@@ -790,18 +865,13 @@ class OnboardingWindowController(NSObject):
 
     @objc.typedSelector(b"v@:@")
     def downloadFailed_(self, error_msg):
-        self._progress_bar.setHidden_(True)
-        self._progress_label.setHidden_(True)
-        self._error_label.setStringValue_(str(error_msg))
-        self._error_label.setHidden_(False)
-        self._retry_btn.setAction_("downloadClicked:")
-        self._retry_btn.setHidden_(False)
+        self._show_model_message(str(error_msg), "downloadClicked:", error=True)
         self._status_bar.setDownloadProgress_(-1)
 
     @objc.typedSelector(b"v@:@")
     def downloadComplete_(self, local_path):
         self._local_model_path = str(local_path)
-        self._progress_label.setStringValue_(t("onboarding.model.loading"))
+        self._show_model_activity("loading")
         threading.Thread(
             target=self._do_load_model,
             args=(self._local_model_path,),
@@ -823,43 +893,20 @@ class OnboardingWindowController(NSObject):
     @objc.typedSelector(b"v@:@")
     def modelLoadFailed_(self, error_msg):
         self._load_retries += 1
-        self._progress_bar.setIndeterminate_(False)
-        self._progress_bar.stopAnimation_(None)
         if self._load_retries >= 3:
-            self._progress_bar.setHidden_(True)
-            self._progress_label.setHidden_(True)
-            self._error_label.setStringValue_(t("onboarding.model.failed_after_retries"))
-            self._error_label.setHidden_(False)
-            return
-        self._progress_bar.setHidden_(True)
-        self._progress_label.setHidden_(True)
-        self._error_label.setStringValue_(str(error_msg))
-        self._error_label.setHidden_(False)
-        self._retry_btn.setAction_("retryLoad:")
-        self._retry_btn.setHidden_(False)
+            self._show_model_message(t("onboarding.model.failed_after_retries"), error=True)
+        else:
+            self._show_model_message(str(error_msg), "retryLoad:", error=True)
 
     @objc.typedSelector(b"v@:@")
     def retryLoad_(self, sender):
-        if self._local_model_path is None:
-            return
-        self._retry_btn.setHidden_(True)
-        self._error_label.setHidden_(True)
-        self._progress_bar.setHidden_(False)
-        self._progress_bar.setIndeterminate_(True)
-        self._progress_bar.startAnimation_(None)
-        self._progress_label.setStringValue_(t("onboarding.model.loading"))
-        self._progress_label.setHidden_(False)
-        threading.Thread(
-            target=self._do_load_model,
-            args=(self._local_model_path,),
-            daemon=True,
-        ).start()
+        if self._local_model_path is not None:
+            self.downloadComplete_(self._local_model_path)
 
     @objc.typedSelector(b"v@:@")
     def modelLoadComplete_(self, _):
         self._load_retries = 0
-        self._progress_bar.setIndeterminate_(False)
-        self._progress_bar.stopAnimation_(None)
-        self._progress_bar.setDoubleValue_(100.0)
-        self._progress_label.setStringValue_(t("onboarding.model.ready"))
+        self._show_model_message(t("onboarding.model.ready"))
+        if self._step == _MODEL:
+            self._size_label.setHidden_(True)
         self._update_buttons()

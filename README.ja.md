@@ -36,6 +36,8 @@
 
 - **オンデバイス文字起こし** — mlx-audioを通じてQwen3-ASRが動作し、クラウドAPIは不要です
 - **多言語対応** — デフォルトのQwen3-ASRモデルは30言語と22の中国語方言の言語識別と文字起こしをサポートしており、vvriteは文字起こし言語を1つに固定しません
+- **モデルの選択** — 高精度なQwen3-ASR（2.3 GB）と、小型で高速な[TinyASR](https://github.com/dkaraush/tinyasr)（1言語で約40 MB、自動検出で約300 MB）を設定 → 言語で選べます
+- **カスタムワードとプロジェクト** — よく使う名前や用語を登録し、プロジェクトごとに管理できます
 - **グローバルホットキー** — どのアプリからでも起動でき、設定で変更可能です
 - **2つの録音モード** — *トグル*（押して開始/停止）または*プッシュトゥトーク*（押している間だけ話す、右`⌘`のような単一の修飾キーでも可）の2モードがあり、それぞれ独自のホットキーを設定できます
 - **メニューバーアプリ** — ステータスバーに静かに常駐します
@@ -53,8 +55,8 @@ vvriteは[`mlx-community/Qwen3-ASR-1.7B-8bit`](https://huggingface.co/mlx-commun
 ## 必要条件
 
 - ビルド済み.appはApple Silicon（M1/M2/M3/M4）搭載のmacOS 15以上、ソースからビルドする場合はmacOS 13以上
-- ASRモデル用のディスク容量約2 GB
-- ソースから実行する場合は`ffmpeg`が必要
+- ASRモデル用のディスク容量: Qwen3-ASRは2.3 GB、TinyASRは40〜300 MB
+- TinyASRのビルドには[Rust](https://rustup.rs)が必要（ソースから実行する場合は任意）
 - マイクの権限
 - アクセシビリティの権限（グローバルホットキー用）
 
@@ -69,7 +71,7 @@ cd vvrite
 
 # 依存関係のインストール
 pip install -r requirements.txt
-brew install ffmpeg
+./scripts/prepare_tinyasr.sh  # 任意: モデル一覧にTinyASRを追加
 
 # 実行
 python -m vvrite
@@ -98,20 +100,22 @@ open dist/vvrite.dmg
 初回起動時、オンボーディングウィザードが以下を案内します:
 1. マイクとアクセシビリティの権限の付与
 2. お好みのホットキーの設定
-3. ASRモデルのダウンロード（約1.7 GB）
+3. 認識言語とASRモデルの選択、ダウンロード（2.3 GB、TinyASRは40〜300 MB）
 
 ## 技術スタック
 
 | コンポーネント | 技術 |
 |---|---|
 | UI | PyObjC (AppKit, Quartz) |
-| ASRモデル | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) |
-| 推論 | Apple Silicon GPUで[mlx-audio](https://github.com/ml-explore/mlx-audio) |
-| オーディオ | sounddevice + ffmpeg |
+| ASRモデル | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) または [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) |
+| 推論 | Apple Silicon GPUで[mlx-audio](https://github.com/ml-explore/mlx-audio)、CPUで[tinyasr](https://github.com/dkaraush/tinyasr) |
+| オーディオ | sounddevice |
 | パッケージング | PyInstaller |
 
 ## ライセンス
 
 MIT — 詳細は[LICENSE](LICENSE)をご覧ください。
 
-このアプリケーションは[GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)ライセンスの[ffmpeg](https://ffmpeg.org/)をバンドルしています。ffmpegのソースコードは https://ffmpeg.org/download.html から入手できます。ASRモデル[Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit)はApache 2.0ライセンスです。
+ASRモデル[Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit)はApache 2.0ライセンスです。
+
+配布版にはGNU GPL v3以降でライセンスされた[TinyASR](https://github.com/dkaraush/tinyasr)ライブラリが含まれるため、配布版全体は[GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)で配布されます。ライブラリは[`scripts/prepare_tinyasr.sh`](scripts/prepare_tinyasr.sh)に固定されたコミットを変更せずにビルドしたもので、モデルも同じライセンスです。`TINYASR_ENABLED=0 ./scripts/build.sh`でこれを除いてビルドできます。vvrite自体のソースコードは引き続きMITライセンスです。

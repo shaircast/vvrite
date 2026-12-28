@@ -36,6 +36,8 @@ Das Standardmodell bietet zudem eine starke mehrsprachige Spracherkennungsunters
 
 - **On-Device-Transkription** — Qwen3-ASR läuft über mlx-audio, keine Cloud-API erforderlich
 - **Mehrsprachig einsatzbereit** — das Standard-Qwen3-ASR-Modell unterstützt Sprachidentifikation und Transkription in 30 Sprachen und 22 chinesischen Dialekten, und vvrite beschränkt die Transkription nicht auf eine einzelne Sprache
+- **Modellauswahl** — das genaue Qwen3-ASR (2,3 GB) oder das kleine, schnelle [TinyASR](https://github.com/dkaraush/tinyasr) (etwa 40 MB für eine Sprache, 300 MB mit automatischer Spracherkennung), unter Einstellungen → Sprache
+- **Eigene Wörter und Projekte** — hinterlegen Sie Namen und Begriffe, mit einer eigenen Liste pro Projekt
 - **Globale Tastenkombination** — aus jeder App auslösbar, in den Einstellungen konfigurierbar
 - **Zwei Aufnahmemodi** — *Umschalten* (Drücken zum Starten/Stoppen) oder *Push-to-Talk* (gedrückt halten zum Sprechen, sogar eine einzelne Modifikatortaste wie die rechte `⌘`), jeweils mit eigener Tastenkombination
 - **Menüleisten-App** — befindet sich unauffällig in Ihrer Statusleiste
@@ -53,8 +55,8 @@ Dazu gehören Koreanisch, Englisch, Japanisch, Chinesisch, Kantonesisch, Arabisc
 ## Voraussetzungen
 
 - Vorgefertigte .app: macOS 15 oder neuer auf Apple Silicon (M1/M2/M3/M4); aus Quellcode: macOS 13+
-- Ca. 2 GB Speicherplatz für das ASR-Modell
-- `ffmpeg` muss bei Ausführung aus dem Quellcode installiert sein
+- Speicherplatz für das ASR-Modell: 2,3 GB für Qwen3-ASR oder 40–300 MB für TinyASR
+- [Rust](https://rustup.rs) zum Erstellen von TinyASR (optional bei Ausführung aus dem Quellcode)
 - Mikrofonberechtigung
 - Bedienungshilfen-Berechtigung (für die globale Tastenkombination)
 
@@ -69,7 +71,7 @@ cd vvrite
 
 # Abhängigkeiten installieren
 pip install -r requirements.txt
-brew install ffmpeg
+./scripts/prepare_tinyasr.sh  # optional: fügt TinyASR zur Modellliste hinzu
 
 # Starten
 python -m vvrite
@@ -98,20 +100,22 @@ open dist/vvrite.dmg
 Beim ersten Start führt Sie der Einrichtungsassistent durch:
 1. Erteilung der Mikrofon- und Bedienungshilfen-Berechtigungen
 2. Einstellung Ihrer bevorzugten Tastenkombination
-3. Download des ASR-Modells (ca. 1,7 GB)
+3. Auswahl von Erkennungssprache und ASR-Modell sowie dessen Download (2,3 GB, oder 40–300 MB für TinyASR)
 
 ## Technologie-Stack
 
 | Komponente | Technologie |
 |---|---|
 | UI | PyObjC (AppKit, Quartz) |
-| ASR-Modell | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) |
-| Inferenz | [mlx-audio](https://github.com/ml-explore/mlx-audio) auf Apple Silicon GPU |
-| Audio | sounddevice + ffmpeg |
+| ASR-Modell | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) oder [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) |
+| Inferenz | [mlx-audio](https://github.com/ml-explore/mlx-audio) auf Apple Silicon GPU; [tinyasr](https://github.com/dkaraush/tinyasr) auf der CPU |
+| Audio | sounddevice |
 | Paketierung | PyInstaller |
 
 ## Lizenz
 
 MIT — siehe [LICENSE](LICENSE) für Details.
 
-Diese Anwendung enthält [ffmpeg](https://ffmpeg.org/), das unter der [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) lizenziert ist. Der ffmpeg-Quellcode ist unter https://ffmpeg.org/download.html verfügbar. Das ASR-Modell [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) ist unter Apache 2.0 lizenziert.
+Das ASR-Modell [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) ist unter Apache 2.0 lizenziert.
+
+Die veröffentlichten Builds enthalten die Bibliothek [TinyASR](https://github.com/dkaraush/tinyasr), die unter der GNU GPL v3 oder neuer lizenziert ist, und werden daher als Ganzes unter der [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) verbreitet. Die Bibliothek wird unverändert aus dem in [`scripts/prepare_tinyasr.sh`](scripts/prepare_tinyasr.sh) festgelegten Commit erstellt; ihre Modelle stehen unter derselben Lizenz. `TINYASR_ENABLED=0 ./scripts/build.sh` erstellt vvrite ohne sie. Der eigene Quellcode von vvrite bleibt unter MIT.

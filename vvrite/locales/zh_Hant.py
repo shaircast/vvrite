@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "模型",
+            "language": "辨識語言",
             "checking_size": "正在檢查大小...",
             "size_gb": "約 {size_gb:.1f} GB 下載",
+            "size_mb": "約 {size_mb:.0f} MB 下載",
             "size_unknown": "大小未知",
             "downloading": "下載中...",
             "loading": "模型載入中...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "模型",
+            "qwen_hint": "準確度最高，但體積較大。",
+            "tinyasr_hint": "體積小、速度快，準確度略低。每句話僅辨識一種語言。",
+        },
+        "vocabulary": {
+            "label": "專案",
+            "none": "不選擇專案",
+            "new": "新增專案…",
+            "edit": "編輯…",
+            "title": "專案詞彙",
+            "name": "專案名稱",
+            "words": "正確拼寫",
+            "hint": "以逗號或換行分隔，例如 useAuth, refreshToken。最多 {words} 個詞 / {chars} 個字元。",
+            "applies": "從下次錄音起，與自訂詞彙一起生效。",
+            "save": "儲存",
+            "cancel": "取消",
+            "delete": "刪除",
+            "delete_title": "刪除此專案？",
+            "delete_hint": "將刪除此專案儲存的拼寫。全域自訂詞彙將保留。",
+            "invalid_name": "請輸入 1–{chars} 個字元的專案名稱，不得包含控制字元。",
+            "invalid_words": "以逗號或換行分隔拼寫，不得包含控制字元：最多 {words} 個詞 / {chars} 個字元。",
+            "limit": "最多可儲存 {count} 個專案。請先刪除一個專案。",
         },
         "custom_words": {
             "title": "自訂詞彙",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "模型載入失敗",
+            "offline": "無法下載模型。請檢查網路連線。",
         },
     },
     "overlay": {

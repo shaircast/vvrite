@@ -2,6 +2,9 @@
 
 import unittest
 from unittest.mock import MagicMock, patch
+from types import SimpleNamespace
+
+from AppKit import NSApplication, NSButton, NSMakeRect, NSPopUpButton
 
 from vvrite.settings import SettingsWindowController
 
@@ -90,6 +93,61 @@ class TestSoundPopupActions(unittest.TestCase):
             self.controller.stopSoundChanged_(sender)
 
         mock_schedule.assert_called_once_with("openStopCustomSoundPanel:", None, 0.0)
+
+
+class TestProjectVocabularyPicker(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        NSApplication.sharedApplication()
+
+    def setUp(self):
+        self.controller = SettingsWindowController.alloc().init()
+        self.controller._prefs = SimpleNamespace(
+            project_vocabularies=[
+                {"id": "a", "name": "Same name", "words": "useAuth"},
+                {"id": "b", "name": "Same name", "words": "use_auth"},
+            ],
+            active_vocabulary_id="b",
+        )
+        self.controller._vocabulary_popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
+            NSMakeRect(0, 0, 204, 24), False
+        )
+        self.controller._vocabulary_edit_button = NSButton.alloc().initWithFrame_(
+            NSMakeRect(0, 0, 92, 24)
+        )
+        self.controller._populate_vocabularies()
+
+    def test_duplicate_names_keep_separate_stable_ids(self):
+        self.assertEqual(self.controller._vocabulary_ids, ["", "a", "b", None, None])
+        popup = self.controller._vocabulary_popup
+        self.assertEqual(popup.numberOfItems(), 5)
+        self.assertEqual(popup.indexOfSelectedItem(), 2)
+        self.assertTrue(self.controller._vocabulary_edit_button.isEnabled())
+        popup.selectItemAtIndex_(1)
+        self.controller.vocabularyChanged_(popup)
+        self.assertEqual(self.controller._prefs.active_vocabulary_id, "a")
+
+    def test_none_disables_project_and_edit_button(self):
+        popup = self.controller._vocabulary_popup
+        popup.selectItemAtIndex_(0)
+        self.controller.vocabularyChanged_(popup)
+        self.assertEqual(self.controller._prefs.active_vocabulary_id, "")
+        self.assertFalse(self.controller._vocabulary_edit_button.isEnabled())
+
+    def test_new_project_restores_selection_until_editor_saves(self):
+        popup = self.controller._vocabulary_popup
+        popup.selectItemAtIndex_(4)
+        with patch.object(self.controller, "performSelector_withObject_afterDelay_") as schedule:
+            self.controller.vocabularyChanged_(popup)
+        self.assertEqual(self.controller._prefs.active_vocabulary_id, "b")
+        self.assertEqual(popup.indexOfSelectedItem(), 2)
+        schedule.assert_called_once_with("newVocabulary:", None, 0.0)
+
+    def test_stale_id_does_not_select_first_project(self):
+        self.controller._prefs.active_vocabulary_id = "deleted"
+        self.controller._populate_vocabularies()
+        self.assertEqual(self.controller._vocabulary_popup.indexOfSelectedItem(), 0)
+        self.assertFalse(self.controller._vocabulary_edit_button.isEnabled())
 
 
 if __name__ == "__main__":

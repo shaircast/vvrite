@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "Modelo",
+            "language": "Idioma de reconhecimento",
             "checking_size": "Verificando tamanho...",
             "size_gb": "~{size_gb:.1f} GB de download",
+            "size_mb": "~{size_mb:.0f} MB de download",
             "size_unknown": "Tamanho desconhecido",
             "downloading": "Baixando...",
             "loading": "Carregando modelo...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "Modelo",
+            "qwen_hint": "O mais preciso, mas bem maior.",
+            "tinyasr_hint": "Pequeno e rápido, menos preciso. Um idioma por frase.",
+        },
+        "vocabulary": {
+            "label": "Projeto",
+            "none": "Sem projeto",
+            "new": "Novo projeto…",
+            "edit": "Editar…",
+            "title": "Vocabulário do projeto",
+            "name": "Nome do projeto",
+            "words": "Grafias exatas",
+            "hint": "Separe as grafias por vírgulas ou quebras de linha, ex.: useAuth, refreshToken. Até {words} palavras / {chars} caracteres.",
+            "applies": "Aplica-se com as palavras próprias na próxima gravação.",
+            "save": "Salvar",
+            "cancel": "Cancelar",
+            "delete": "Excluir",
+            "delete_title": "Excluir este projeto?",
+            "delete_hint": "As grafias salvas serão removidas. As palavras próprias globais serão mantidas.",
+            "invalid_name": "Digite um nome de 1–{chars} caracteres, sem caracteres de controle.",
+            "invalid_words": "Separe as grafias por vírgulas ou quebras de linha, sem caracteres de controle: até {words} palavras / {chars} caracteres.",
+            "limit": "Você pode salvar até {count} projetos. Exclua um projeto primeiro.",
         },
         "custom_words": {
             "title": "Palavras personalizadas",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "Falha ao carregar o modelo",
+            "offline": "Não foi possível baixar o modelo. Verifique sua conexão com a internet.",
         },
     },
     "overlay": {

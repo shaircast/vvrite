@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "模型",
+            "language": "识别语言",
             "checking_size": "正在检查大小...",
             "size_gb": "约 {size_gb:.1f} GB 下载",
+            "size_mb": "约 {size_mb:.0f} MB 下载",
             "size_unknown": "大小未知",
             "downloading": "下载中...",
             "loading": "模型加载中...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "模型",
+            "qwen_hint": "准确度最高，但体积较大。",
+            "tinyasr_hint": "体积小、速度快，准确度略低。每句话仅识别一种语言。",
+        },
+        "vocabulary": {
+            "label": "项目",
+            "none": "不选择项目",
+            "new": "新建项目…",
+            "edit": "编辑…",
+            "title": "项目词汇",
+            "name": "项目名称",
+            "words": "准确拼写",
+            "hint": "用逗号或换行分隔，例如 useAuth, refreshToken。最多 {words} 个词 / {chars} 个字符。",
+            "applies": "从下次录音起，与自定义词汇一起生效。",
+            "save": "保存",
+            "cancel": "取消",
+            "delete": "删除",
+            "delete_title": "删除此项目？",
+            "delete_hint": "将删除此项目保存的拼写。全局自定义词汇将保留。",
+            "invalid_name": "请输入 1–{chars} 个字符的项目名称，不得包含控制字符。",
+            "invalid_words": "用逗号或换行分隔拼写，不得包含控制字符：最多 {words} 个词 / {chars} 个字符。",
+            "limit": "最多可保存 {count} 个项目。请先删除一个项目。",
         },
         "custom_words": {
             "title": "自定义词汇",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "模型加载失败",
+            "offline": "无法下载模型。请检查网络连接。",
         },
     },
     "overlay": {

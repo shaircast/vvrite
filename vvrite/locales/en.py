@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "Model",
+            "language": "Recognition language",
             "checking_size": "Checking size...",
             "size_gb": "~{size_gb:.1f} GB download",
+            "size_mb": "~{size_mb:.0f} MB download",
             "size_unknown": "Size unknown",
             "downloading": "Downloading...",
             "loading": "Loading model...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "Model",
+            "qwen_hint": "Most accurate, but a much larger download.",
+            "tinyasr_hint": "Small, fast, slightly less accurate. One language per sentence.",
+        },
+        "vocabulary": {
+            "label": "Project",
+            "none": "No project",
+            "new": "New project…",
+            "edit": "Edit…",
+            "title": "Project vocabulary",
+            "name": "Project name",
+            "words": "Exact spellings",
+            "hint": "Separate spellings with commas or newlines, e.g. useAuth, refreshToken. Up to {words} words / {chars} characters.",
+            "applies": "Applies with custom words from the next recording.",
+            "save": "Save",
+            "cancel": "Cancel",
+            "delete": "Delete",
+            "delete_title": "Delete this project?",
+            "delete_hint": "Its saved spellings will be removed. Global custom words are kept.",
+            "invalid_name": "Enter a project name of 1–{chars} characters without control characters.",
+            "invalid_words": "Use comma/newline-separated spellings without control characters: up to {words} words / {chars} characters.",
+            "limit": "You can save up to {count} projects. Delete a project first.",
         },
         "custom_words": {
             "title": "Custom Words",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "Model Loading Failed",
+            "offline": "The model could not be downloaded. Check your internet connection.",
         },
     },
     "overlay": {

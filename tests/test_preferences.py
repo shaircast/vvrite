@@ -1,51 +1,57 @@
 """Tests for preferences module."""
+import json
 import unittest
-from Foundation import NSUserDefaults
+from unittest.mock import patch
 
-from vvrite.preferences import APP_DEFAULTS_DOMAIN
+from Foundation import NSDictionary
 
-_TEST_KEYS = [
-    "hotkey_keycode",
-    "hotkey_modifiers",
-    "recording_mode",
-    "ptt_hotkey_keycode",
-    "ptt_hotkey_modifiers",
-    "retract_last_dictation_enabled",
-    "retract_hotkey_keycode",
-    "retract_hotkey_modifiers",
-    "mic_device",
-    "model_id",
-    "max_tokens",
-    "launch_at_login",
-    "sound_start",
-    "sound_stop",
-    "start_volume",
-    "stop_volume",
-    "onboarding_completed",
-    "custom_words",
-    "auto_update_check",
-    "ui_language",
-    "asr_language",
-]
-_LEGACY_DOMAINS = ["com.vvrite.app", "python3", "python", "Python"]
+
+class MemoryDefaults:
+    """NSUserDefaults-shaped store that never touches any system domain."""
+
+    def __init__(self):
+        self.values = {}
+        self.registered = {}
+        self.domains = {}
+
+    def registerDefaults_(self, values):
+        self.registered.update(values)
+
+    def objectForKey_(self, key):
+        return self.values.get(key, self.registered.get(key))
+
+    def setObject_forKey_(self, value, key):
+        self.values[key] = value
+
+    def removeObjectForKey_(self, key):
+        self.values.pop(key, None)
+
+    def persistentDomainForName_(self, name):
+        values = self.values if name == "vvrite-test" else self.domains.get(name)
+        return NSDictionary.dictionaryWithDictionary_(values) if values else None
+
+    def setPersistentDomain_forName_(self, values, name):
+        self.domains[name] = dict(values)
+
+    def synchronize(self):
+        return True
 
 
 class TestPreferences(unittest.TestCase):
     def setUp(self):
-        defaults = NSUserDefaults.standardUserDefaults()
-        for key in _TEST_KEYS:
-            defaults.removeObjectForKey_(key)
-        defaults.removePersistentDomainForName_(APP_DEFAULTS_DOMAIN)
-        for domain in _LEGACY_DOMAINS:
-            defaults.removePersistentDomainForName_(domain)
-
-    def tearDown(self):
-        defaults = NSUserDefaults.standardUserDefaults()
-        for key in _TEST_KEYS:
-            defaults.removeObjectForKey_(key)
-        defaults.removePersistentDomainForName_(APP_DEFAULTS_DOMAIN)
-        for domain in _LEGACY_DOMAINS:
-            defaults.removePersistentDomainForName_(domain)
+        self.defaults = MemoryDefaults()
+        defaults_patch = patch("vvrite.preferences.NSUserDefaults")
+        defaults_class = defaults_patch.start()
+        defaults_class.standardUserDefaults.return_value = self.defaults
+        self.addCleanup(defaults_patch.stop)
+        bundle_patch = patch("vvrite.preferences.NSBundle")
+        bundle_class = bundle_patch.start()
+        bundle_class.mainBundle.return_value.bundleIdentifier.return_value = "vvrite-test"
+        self.addCleanup(bundle_patch.stop)
+        process_patch = patch("vvrite.preferences.NSProcessInfo")
+        process_class = process_patch.start()
+        process_class.processInfo.return_value.processName.return_value = "vvrite-test"
+        self.addCleanup(process_patch.stop)
 
     def test_default_hotkey_keycode(self):
         from vvrite.preferences import Preferences
@@ -195,7 +201,7 @@ class TestPreferences(unittest.TestCase):
         self.assertEqual(reloaded.custom_words, "MLX, Qwen, vvrite")
 
     def test_migrates_custom_words_from_legacy_python_domain(self):
-        defaults = NSUserDefaults.standardUserDefaults()
+        defaults = self.defaults
         defaults.setPersistentDomain_forName_(
             {"custom_words": "legacy term"}, "python3"
         )
@@ -206,7 +212,7 @@ class TestPreferences(unittest.TestCase):
         self.assertEqual(prefs.custom_words, "legacy term")
 
     def test_migrates_custom_words_from_old_bundle_identifier(self):
-        defaults = NSUserDefaults.standardUserDefaults()
+        defaults = self.defaults
         defaults.setPersistentDomain_forName_(
             {"custom_words": "old bundle term"}, "com.vvrite.app"
         )
@@ -278,6 +284,104 @@ class TestPreferences(unittest.TestCase):
         prefs.asr_language = "ko"
         self.assertEqual(prefs.asr_language, "ko")
 
+    def test_project_vocabulary_defaults_do_not_enable_a_project(self):
+        from vvrite.preferences import Preferences
+        prefs = Preferences()
+        self.assertEqual(prefs.project_vocabularies, [])
+        self.assertEqual(prefs.active_vocabulary_id, "")
+
+    def test_project_vocabulary_round_trip_and_detached_read(self):
+        from vvrite.preferences import Preferences
+        prefs = Preferences()
+        prefs.project_vocabularies = [
+            {"id": "alpha", "name": " 프로젝트 A ", "words": "useAuth\nrefreshToken, useAuth"}
+        ]
+        prefs.active_vocabulary_id = "alpha"
+        reloaded = Preferences()
+        self.assertEqual(reloaded.project_vocabularies, [
+            {"id": "alpha", "name": "프로젝트 A", "words": "useAuth, refreshToken"}
+        ])
+        self.assertEqual(reloaded.active_vocabulary_id, "alpha")
+        self.assertIsInstance(self.defaults.values["project_vocabularies"], str)
+        edited = reloaded.project_vocabularies
+        edited[0]["words"] = "changed"
+        self.assertEqual(prefs.project_vocabularies[0]["words"], "useAuth, refreshToken")
+
+    def test_malformed_project_storage_recovers_valid_entries(self):
+        from vvrite.preferences import Preferences
+        prefs = Preferences()
+        valid = {"id": "a", "name": "A", "words": "useAuth"}
+        for raw in ("{", "null", "42", "{}", [valid]):
+            with self.subTest(raw=raw):
+                self.defaults.values["project_vocabularies"] = raw
+                self.assertEqual(prefs.project_vocabularies, [])
+        self.defaults.values["project_vocabularies"] = json.dumps([
+            None, {}, valid, {**valid, "words": "duplicate"},
+            {"id": "b", "name": "B", "words": 123},
+        ])
+        self.assertEqual(prefs.project_vocabularies, [valid])
+
+    def test_active_project_never_substitutes_another_profile(self):
+        from vvrite.preferences import Preferences
+        prefs = Preferences()
+        prefs.project_vocabularies = [{"id": "a", "name": "A", "words": "useAuth"}]
+        for value in ("missing", None, ["a"]):
+            self.defaults.values["active_vocabulary_id"] = value
+            self.assertEqual(prefs.active_vocabulary_id, "")
+            prefs.active_vocabulary_id = value
+            self.assertEqual(self.defaults.values["active_vocabulary_id"], "")
+        prefs.active_vocabulary_id = "a"
+        prefs.project_vocabularies = []
+        self.assertEqual(prefs.active_vocabulary_id, "")
+        self.assertEqual(self.defaults.values["active_vocabulary_id"], "")
+
+    def test_project_edit_preserves_selection_and_global_preferences(self):
+        from vvrite.preferences import Preferences
+        prefs = Preferences()
+        prefs.custom_words = "GlobalTerm"
+        prefs.asr_language = "auto"
+        prefs.project_vocabularies = [{"id": "a", "name": "A", "words": "useAuth"}]
+        prefs.active_vocabulary_id = "a"
+        prefs.project_vocabularies = [{"id": "a", "name": "Renamed", "words": "refreshToken"}]
+        self.assertEqual(prefs.active_vocabulary_id, "a")
+        self.assertEqual(prefs.custom_words, "GlobalTerm")
+        self.assertEqual(prefs.asr_language, "auto")
+
+    def test_current_value_wins_over_legacy_domain(self):
+        from vvrite.preferences import Preferences
+        self.defaults.values["custom_words"] = "current term"
+        self.defaults.setPersistentDomain_forName_({"custom_words": "legacy term"}, "python3")
+        self.assertEqual(Preferences().custom_words, "current term")
+
+    def test_recording_snapshot_retries_profile_created_between_defaults_reads(self):
+        from vvrite.preferences import Preferences
+        from vvrite.vocabulary import project_words_for_preferences
+
+        prefs = Preferences()
+        old = {"id": "old", "name": "Old", "words": "oldTerm"}
+        new = {"id": "new", "name": "New", "words": "newTerm"}
+        prefs.project_vocabularies = [old]
+        prefs.active_vocabulary_id = "old"
+        original_get = self.defaults.objectForKey_
+        switched = False
+
+        def interleaved_read(key):
+            nonlocal switched
+            value = original_get(key)
+            if key == "project_vocabularies" and not switched:
+                # Settings completes a create/select while the recording
+                # worker still holds the previously read profile list.
+                switched = True
+                self.defaults.values.update(
+                    project_vocabularies=json.dumps([old, new]),
+                    active_vocabulary_id="new",
+                )
+            return value
+
+        with patch.object(self.defaults, "objectForKey_", side_effect=interleaved_read):
+            self.assertEqual(project_words_for_preferences(prefs), "newTerm")
+        self.assertTrue(switched)
+        self.assertEqual(prefs.active_vocabulary_id, "new")
 
 if __name__ == "__main__":
     unittest.main()

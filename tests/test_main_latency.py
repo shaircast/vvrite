@@ -124,6 +124,24 @@ class TestMainLatency(unittest.TestCase):
         self._deliver("updateRecordingLevel:")
         self.assertEqual(self.delegate._overlay._current_level, 0.25)
         self.assertTrue(self.delegate.respondsToSelector_("updateRecordingLevel:"))
+
+    def test_project_switch_during_recording_does_not_change_inflight_segments(self):
+        self.prefs.active_vocabulary_id = "frontend"
+        self.prefs.project_vocabularies = [
+            {"id": "frontend", "name": "Frontend", "words": "refreshToken"},
+            {"id": "backend", "name": "Backend", "words": "refresh_token"},
+        ]
+        session = self._start()
+        self.prefs.active_vocabulary_id = "backend"
+        self.prefs.project_vocabularies[0]["words"] = "changed"
+        with patch.object(main.transcriber, "transcribe_audio", return_value="refreshToken") as infer:
+            session.transcribe_callback(np.ones(10, dtype=np.int16), 16000)
+            self.assertEqual(infer.call_args.args[2].project_words, "refreshToken")
+            self.delegate.cancelRecording()
+            self._deliver("dismissAndResetUI:")
+            next_session = self._start()
+            next_session.transcribe_callback(np.ones(10, dtype=np.int16), 16000)
+            self.assertEqual(infer.call_args.args[2].project_words, "refresh_token")
         self.assertTrue(self.delegate.respondsToSelector_("transcriptionPartial:"))
 
     def test_stop_passes_in_memory_audio_and_original_session_to_worker(self):

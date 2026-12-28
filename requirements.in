@@ -12,6 +12,7 @@ mlx==0.31.1
 mlx-metal==0.31.1
 mlx-lm==0.30.5
 huggingface-hub==1.6.0
+httpx==0.28.1
 transformers==5.0.0rc3
 tokenizers==0.22.1
 safetensors==0.7.0

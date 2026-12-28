@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "モデル",
+            "language": "認識言語",
             "checking_size": "サイズを確認中...",
             "size_gb": "約{size_gb:.1f} GBのダウンロード",
+            "size_mb": "約{size_mb:.0f} MBのダウンロード",
             "size_unknown": "サイズ不明",
             "downloading": "ダウンロード中...",
             "loading": "モデル読み込み中...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "モデル",
+            "qwen_hint": "最も高精度ですが、サイズが大きいです。",
+            "tinyasr_hint": "小型で高速ですが、精度はやや下がります。1文につき1言語です。",
+        },
+        "vocabulary": {
+            "label": "プロジェクト",
+            "none": "選択なし",
+            "new": "新規プロジェクト…",
+            "edit": "編集…",
+            "title": "プロジェクト用語",
+            "name": "プロジェクト名",
+            "words": "正確な表記",
+            "hint": "カンマまたは改行で区切ります。例: useAuth, refreshToken。最大{words}語 / {chars}文字。",
+            "applies": "次の録音からカスタム単語と併用します。",
+            "save": "保存",
+            "cancel": "キャンセル",
+            "delete": "削除",
+            "delete_title": "このプロジェクトを削除しますか？",
+            "delete_hint": "保存した表記を削除します。共通のカスタム単語は保持されます。",
+            "invalid_name": "制御文字を使わず、1～{chars}文字でプロジェクト名を入力してください。",
+            "invalid_words": "制御文字を使わず、カンマまたは改行で区切ってください。最大{words}語 / {chars}文字。",
+            "limit": "保存できるプロジェクトは最大{count}件です。先にプロジェクトを削除してください。",
         },
         "custom_words": {
             "title": "カスタムワード",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "モデルの読み込みに失敗しました",
+            "offline": "モデルをダウンロードできませんでした。インターネット接続を確認してください。",
         },
     },
     "overlay": {

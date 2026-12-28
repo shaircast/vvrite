@@ -1,11 +1,14 @@
-"""Qwen3 ASR transcription using mlx-audio."""
+"""Speech recognition: Qwen3-ASR using mlx-audio, or TinyASR."""
 
+import gc
 import os
 import threading
 
+import httpx
 import miniaudio
 import numpy as np
 from huggingface_hub import model_info, snapshot_download
+from huggingface_hub.errors import LocalEntryNotFoundError
 
 from vvrite.mlx_runtime import (
     install_qwen_only_model_namespace,
@@ -16,10 +19,19 @@ from vvrite.mlx_runtime import (
 install_qwen_only_model_namespace()
 install_qwen_tokenizer_registry()
 
+import mlx.core as mx  # noqa: E402
 from mlx_audio.stt.utils import load_model  # noqa: E402
 
+from vvrite import tinyasr  # noqa: E402
+from vvrite.locales import t  # noqa: E402
 from vvrite.preferences import Preferences, SAMPLE_RATE  # noqa: E402
+from vvrite.model_adapter import apply_selected_adapter, revision_options  # noqa: E402
 from vvrite.qwen_inference import generate_text  # noqa: E402
+from vvrite.vocabulary import (  # noqa: E402
+    build_system_prompt,
+    project_words_for_preferences,
+    spelling_hints,
+)
 
 
 _model = None
@@ -27,15 +39,44 @@ _warmed_up = False
 _inference_lock = threading.RLock()
 
 
-def is_model_loaded() -> bool:
-    """Return True if the ASR model is loaded in memory."""
-    return _model is not None
+def selected_model(prefs) -> str:
+    """The id to download and load for these preferences.
+
+    TinyASR has separate files per language, so its id includes the recognition
+    language, or "auto" for all of them.
+    """
+    if tinyasr.is_tinyasr(prefs.model_id):
+        return tinyasr.model_id_for(prefs)
+    return prefs.model_id
+
+
+def is_model_loaded(model_id: str = None) -> bool:
+    """Return True if an ASR model (or this selected_model id) is in memory."""
+    if _model is None or model_id is None:
+        return _model is not None
+    loaded_tinyasr = _model.model_id if isinstance(_model, tinyasr.TinyASR) else None
+    if tinyasr.is_tinyasr(model_id):
+        return loaded_tinyasr == model_id
+    return loaded_tinyasr is None
+
+
+def error_text(error: Exception) -> str:
+    """What to tell the user when downloading or loading a model failed."""
+    # Without a connection, huggingface_hub reports the file missing from its cache,
+    # or (1.6.0) retries with the client it has just closed and reports that.
+    if isinstance(error, (LocalEntryNotFoundError, ConnectionError, httpx.TransportError)) \
+            or "client has been closed" in str(error):
+        return t("alerts.model_failed.offline")
+    return str(error) or type(error).__name__
 
 
 def is_model_cached(model_id: str) -> bool:
     """Return True if the model is already downloaded locally."""
     try:
-        snapshot_download(repo_id=model_id, local_files_only=True)
+        if tinyasr.is_tinyasr(model_id):
+            tinyasr.download(model_id, local_files_only=True)
+            return True
+        snapshot_download(repo_id=model_id, local_files_only=True, **revision_options(model_id))
         return True
     except Exception:
         return False
@@ -44,35 +85,51 @@ def is_model_cached(model_id: str) -> bool:
 def get_model_size(model_id: str) -> int:
     """Return total model size in bytes. Returns 0 on error."""
     try:
-        info = model_info(model_id, files_metadata=True)
+        if tinyasr.is_tinyasr(model_id):
+            return tinyasr.download_size(model_id)
+        info = model_info(model_id, files_metadata=True, **revision_options(model_id))
         return sum(s.size for s in info.siblings if s.size)
     except Exception:
         return 0
 
 
 def download_model(model_id: str) -> str:
-    """Download model files and return local path."""
-    return snapshot_download(repo_id=model_id)
+    """Download model files and return what load_from_local() takes."""
+    if tinyasr.is_tinyasr(model_id):
+        tinyasr.download(model_id)
+        return model_id
+    return snapshot_download(repo_id=model_id, **revision_options(model_id))
 
 
 def load_from_local(local_path: str):
-    """Load model from a local directory into memory."""
+    """Load a downloaded model into memory, replacing the current one."""
     global _model, _warmed_up
-    _model = load_model(local_path)
-    _warmed_up = False
-    _safe_warm_up()
+    if tinyasr.is_tinyasr(local_path):
+        model = tinyasr.TinyASR(local_path)
+        with _inference_lock:
+            _model = model
+            _warmed_up = True  # nothing is compiled on first use
+            # Return the replaced Qwen model's memory (~2.5 GB) to the system.
+            gc.collect()
+            mx.clear_cache()
+        return
+    with _inference_lock:
+        model = load_model(local_path)
+        if apply_selected_adapter(model, local_path):
+            print("Loaded Korean vocabulary adapter: v9")
+        _model = model
+        _warmed_up = False
+        _safe_warm_up()
 
 
 def load(prefs: Preferences = None):
     """Download + load in one step. Used by existing non-onboarding flow."""
-    global _model, _warmed_up
     if prefs is None:
         prefs = Preferences()
-    model_id = prefs.model_id
+    model_id = selected_model(prefs)
     print(f"Loading model: {model_id} ...")
-    _model = load_model(model_id)
-    _warmed_up = False
-    _safe_warm_up()
+    local_path = model_id if os.path.isdir(model_id) else download_model(model_id)
+    load_from_local(local_path)
     print("Model loaded.")
 
 
@@ -151,9 +208,10 @@ def _transcribe_prepared(audio: np.ndarray, prefs: Preferences = None, *,
     from vvrite.locales import ASR_LANGUAGE_MAP
 
     kwargs = {"max_tokens": prefs.max_tokens}
-    custom_words = prefs.custom_words.strip()
-    if custom_words:
-        kwargs["system_prompt"] = f"Use the following spellings: {custom_words}"
+    project_words = project_words_for_preferences(prefs)
+    prompt = build_system_prompt(prefs.custom_words, project_words)
+    if prompt:
+        kwargs["system_prompt"] = prompt
 
     asr_lang = prefs.asr_language
     if asr_lang != "auto":
@@ -164,13 +222,16 @@ def _transcribe_prepared(audio: np.ndarray, prefs: Preferences = None, *,
             kwargs["language"] = language_param
 
     with _inference_lock:
+        if isinstance(_model, tinyasr.TinyASR):
+            return _model.transcribe(audio, hints=spelling_hints(prefs.custom_words, project_words),
+                                     on_partial=on_partial, should_cancel=should_cancel)
         return generate_text(_model, audio, **kwargs, on_partial=on_partial,
                              should_cancel=should_cancel)
 
 
 def transcribe(raw_wav_path: str, prefs: Preferences = None) -> str:
     """
-    Transcribe a recorded WAV with Qwen3-ASR.
+    Transcribe a recorded WAV with the loaded model.
 
     miniaudio decodes and resamples the WAV to 16 kHz mono, so no external
     ffmpeg or SciPy runtime is needed. Cleans up the temp file after processing.

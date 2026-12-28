@@ -33,6 +33,7 @@ from vvrite import transcriber, sounds, updater
 from vvrite.recorder import Recorder
 from vvrite.dictation import DictationSession
 from vvrite.clipboard import paste_and_restore, retract_text
+from vvrite.vocabulary import project_words_for_preferences
 
 
 class AppDelegate(NSObject):
@@ -63,6 +64,10 @@ class AppDelegate(NSObject):
         self._capture_started_at = 0.0
         self._dictation = None
         self._dictation_id = 0
+        # What the model loader is doing: None, "downloading" or "loading". Starts
+        # busy, so nothing can be switched before setup, permissions and first load.
+        self._model_activity = "loading"
+        self._model_switch = None  # (model_id, asr_language, on_done) being loaded
         return self
 
     def applicationDidFinishLaunching_(self, notification):
@@ -77,7 +82,8 @@ class AppDelegate(NSObject):
         self._overlay = OverlayController.alloc().init()
         self._updater.start()
 
-        if not self._prefs.onboarding_completed or not transcriber.is_model_cached(self._prefs.model_id):
+        model_id = transcriber.selected_model(self._prefs)
+        if not self._prefs.onboarding_completed or not transcriber.is_model_cached(model_id):
             self._prefs.onboarding_completed = False
             self._onboarding_wc = (
                 OnboardingWindowController.alloc()
@@ -93,7 +99,13 @@ class AppDelegate(NSObject):
 
     def _onboarding_finished(self):
         """Called when onboarding wizard completes."""
-        self._hotkey = HotkeyManager(self)
+        self._model_ready()
+
+    @objc.python_method
+    def _model_ready(self):
+        self._model_activity = None
+        if self._hotkey is None:
+            self._hotkey = HotkeyManager(self)
         self._status_bar.setStatus_("ready")
         NSLog("vvrite ready.")
 
@@ -169,7 +181,7 @@ class AppDelegate(NSObject):
         except Exception as e:
             NSLog(f"Model load failed: {e}")
             self.performSelectorOnMainThread_withObject_waitUntilDone_(
-                "showModelError:", str(e), True
+                "showModelError:", transcriber.error_text(e), True
             )
             return
 
@@ -181,6 +193,7 @@ class AppDelegate(NSObject):
     def showModelError_(self, error_msg):
         self._load_retries += 1
         if self._load_retries > 3:
+            self._model_activity = None
             self._status_bar.setStatus_("error_model")
             return
         alert = NSAlert.alloc().init()
@@ -192,14 +205,73 @@ class AppDelegate(NSObject):
         if response == NSAlertFirstButtonReturn:
             threading.Thread(target=self._load_model, daemon=True).start()
         else:
+            self._model_activity = None
             self._status_bar.setStatus_("error_model")
 
     @objc.typedSelector(b"v@:@")
     def modelDidLoad_(self, _):
         self._load_retries = 0
-        self._hotkey = HotkeyManager(self)
-        self._status_bar.setStatus_("ready")
-        NSLog("vvrite ready.")
+        self._model_ready()
+
+    # --- Changing the model from Settings ---
+
+    @objc.python_method
+    def modelChoice(self):
+        """(model_id, asr_language, activity) for Settings, including a pending change."""
+        if self._model_switch is not None:
+            return (*self._model_switch[:2], self._model_activity)
+        return self._prefs.model_id, self._prefs.asr_language, self._model_activity
+
+    @objc.python_method
+    def switchModel(self, model_id, asr_language, on_done):
+        """Load another model or model language, and save the choice if that works.
+
+        Until then the current model stays in use. Returns False, changing
+        nothing, during another load or before the app is first ready.
+        """
+        if self._model_activity is not None:
+            return False
+        target = SimpleNamespace(model_id=model_id, asr_language=asr_language)
+        cached = transcriber.is_model_cached(transcriber.selected_model(target))
+        self._model_activity = "loading" if cached else "downloading"
+        self._model_switch = (model_id, asr_language, on_done)
+        if self._hotkey is None:  # no usable model so far
+            self._status_bar.setStatus_("loading_model")
+        threading.Thread(target=self._switch_model, args=(target,), daemon=True).start()
+        return True
+
+    @objc.python_method
+    def _switch_model(self, target):
+        error = None
+        try:
+            transcriber.load(target)
+        except Exception as e:
+            NSLog(f"Model switch failed: {e}")
+            error = transcriber.error_text(e)
+        self.performSelectorOnMainThread_withObject_waitUntilDone_(
+            "modelSwitched:", error, False
+        )
+
+    @objc.typedSelector(b"v@:@")
+    def modelSwitched_(self, error):
+        model_id, asr_language, on_done = self._model_switch
+        self._model_switch = None
+        self._model_activity = None
+        if error is None:
+            self._prefs.model_id = model_id
+            self._prefs.asr_language = asr_language
+        if self._hotkey is None:
+            if error is None:
+                self._model_ready()
+            else:
+                self._status_bar.setStatus_("error_model")
+        on_done()
+        if error is not None:
+            alert = NSAlert.alloc().init()
+            alert.setMessageText_(t("alerts.model_failed.title"))
+            alert.setInformativeText_(str(error))
+            alert.addButtonWithTitle_(t("common.ok"))
+            alert.runModal()
 
     def toggleRecording(self):
         with self._lock:
@@ -252,7 +324,8 @@ class AppDelegate(NSObject):
         # processed while the Settings window might still be edited.
         prefs = SimpleNamespace(max_tokens=self._prefs.max_tokens,
                                 custom_words=self._prefs.custom_words,
-                                asr_language=self._prefs.asr_language)
+                                asr_language=self._prefs.asr_language,
+                                project_words=project_words_for_preferences(self._prefs))
         last_preview_at = 0.0
 
         def transcribe(samples, rate, **callbacks):

@@ -36,6 +36,8 @@ Le modèle par défaut offre également une prise en charge multilingue robuste 
 
 - **Transcription embarquée** — Qwen3-ASR s'exécute via mlx-audio, aucune API cloud nécessaire
 - **Prêt pour le multilingue** — le modèle Qwen3-ASR par défaut prend en charge l'identification linguistique et la transcription dans 30 langues et 22 dialectes chinois, et vvrite ne verrouille pas la transcription sur une seule langue
+- **Choix du modèle** — Qwen3-ASR, précis (2,3 Go), ou [TinyASR](https://github.com/dkaraush/tinyasr), petit et rapide (environ 40 Mo pour une langue, 300 Mo avec détection automatique), dans Réglages → Langue
+- **Mots personnalisés et projets** — enregistrez noms et termes, avec une liste distincte par projet
 - **Raccourci clavier global** — déclenchement depuis n'importe quelle application, configurable dans les Réglages
 - **Deux modes d'enregistrement** — *bascule* (appuyez pour démarrer/arrêter) ou *appuyer pour parler* (maintenez pour parler, même un seul modificateur comme le `⌘` droit), chacun avec son propre raccourci
 - **Application de barre de menus** — se loge discrètement dans votre barre d'état
@@ -53,8 +55,8 @@ Cela inclut le coréen, l'anglais, le japonais, le chinois, le cantonais, l'arab
 ## Prérequis
 
 - .app pré-compilée : macOS 15 ou supérieur sur Apple Silicon (M1/M2/M3/M4) ; compilation depuis les sources : macOS 13+
-- Environ 2 Go d'espace disque pour le modèle ASR
-- `ffmpeg` installé lors de l'exécution depuis le code source
+- Espace disque pour le modèle ASR : 2,3 Go pour Qwen3-ASR ou 40–300 Mo pour TinyASR
+- [Rust](https://rustup.rs) pour compiler TinyASR (facultatif lors de l'exécution depuis le code source)
 - Autorisation du microphone
 - Autorisation d'accessibilité (pour le raccourci clavier global)
 
@@ -69,7 +71,7 @@ cd vvrite
 
 # Installer les dépendances
 pip install -r requirements.txt
-brew install ffmpeg
+./scripts/prepare_tinyasr.sh  # facultatif : ajoute TinyASR à la liste des modèles
 
 # Lancer
 python -m vvrite
@@ -98,20 +100,22 @@ open dist/vvrite.dmg
 Au premier lancement, l'assistant de configuration vous guidera à travers :
 1. L'octroi des autorisations microphone et accessibilité
 2. La configuration de votre raccourci clavier préféré
-3. Le téléchargement du modèle ASR (environ 1,7 Go)
+3. Le choix de la langue de reconnaissance et du modèle ASR, puis son téléchargement (2,3 Go, ou 40–300 Mo pour TinyASR)
 
 ## Stack technique
 
 | Composant | Technologie |
 |---|---|
 | UI | PyObjC (AppKit, Quartz) |
-| Modèle ASR | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) |
-| Inférence | [mlx-audio](https://github.com/ml-explore/mlx-audio) sur GPU Apple Silicon |
-| Audio | sounddevice + ffmpeg |
+| Modèle ASR | [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) ou [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) |
+| Inférence | [mlx-audio](https://github.com/ml-explore/mlx-audio) sur GPU Apple Silicon ; [tinyasr](https://github.com/dkaraush/tinyasr) sur CPU |
+| Audio | sounddevice |
 | Empaquetage | PyInstaller |
 
 ## Licence
 
 MIT — voir [LICENSE](LICENSE) pour les détails.
 
-Cette application inclut [ffmpeg](https://ffmpeg.org/), qui est sous licence [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html). Le code source de ffmpeg est disponible sur https://ffmpeg.org/download.html. Le modèle ASR [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) est sous licence Apache 2.0.
+Le modèle ASR [Qwen3-ASR-1.7B-8bit](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit) est sous licence Apache 2.0.
+
+Les versions publiées incluent la bibliothèque [TinyASR](https://github.com/dkaraush/tinyasr), sous licence GNU GPL v3 ou ultérieure ; elles sont donc distribuées dans leur ensemble sous [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html). La bibliothèque est compilée sans modification depuis le commit fixé dans [`scripts/prepare_tinyasr.sh`](scripts/prepare_tinyasr.sh), et ses modèles sont sous la même licence. `TINYASR_ENABLED=0 ./scripts/build.sh` compile vvrite sans elle. Le code source propre à vvrite reste sous MIT.

@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "Model",
+            "language": "Tanıma dili",
             "checking_size": "Boyut kontrol ediliyor...",
             "size_gb": "~{size_gb:.1f} GB indirme",
+            "size_mb": "~{size_mb:.0f} MB indirme",
             "size_unknown": "Boyut bilinmiyor",
             "downloading": "İndiriliyor...",
             "loading": "Model yükleniyor...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "Model",
+            "qwen_hint": "En doğru model, ancak boyutu çok daha büyük.",
+            "tinyasr_hint": "Küçük ve hızlı, biraz daha az doğru. Cümle başına tek dil.",
+        },
+        "vocabulary": {
+            "label": "Proje",
+            "none": "Proje yok",
+            "new": "Yeni proje…",
+            "edit": "Düzenle…",
+            "title": "Proje sözlüğü",
+            "name": "Proje adı",
+            "words": "Tam yazımlar",
+            "hint": "Yazımları virgül veya yeni satırla ayırın, ör. useAuth, refreshToken. En fazla {words} sözcük / {chars} karakter.",
+            "applies": "Sonraki kayıttan itibaren özel sözcüklerle uygulanır.",
+            "save": "Kaydet",
+            "cancel": "İptal",
+            "delete": "Sil",
+            "delete_title": "Bu proje silinsin mi?",
+            "delete_hint": "Kaydedilmiş yazımları kaldırılır. Genel özel sözcükler korunur.",
+            "invalid_name": "Kontrol karakterleri olmadan 1–{chars} karakterlik bir proje adı girin.",
+            "invalid_words": "Kontrol karakterleri olmadan virgül veya yeni satırla ayırın: en fazla {words} sözcük / {chars} karakter.",
+            "limit": "En fazla {count} proje kaydedebilirsiniz. Önce bir projeyi silin.",
         },
         "custom_words": {
             "title": "Özel Kelimeler",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "Model Yüklenemedi",
+            "offline": "Model indirilemedi. İnternet bağlantınızı kontrol edin.",
         },
     },
     "overlay": {

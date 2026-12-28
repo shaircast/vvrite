@@ -59,8 +59,10 @@ strings = {
         },
         "model": {
             "title": "Modelo",
+            "language": "Idioma de reconocimiento",
             "checking_size": "Verificando tamaño...",
             "size_gb": "~{size_gb:.1f} GB de descarga",
+            "size_mb": "~{size_mb:.0f} MB de descarga",
             "size_unknown": "Tamaño desconocido",
             "downloading": "Descargando...",
             "loading": "Cargando modelo...",
@@ -109,6 +111,27 @@ strings = {
         },
         "model": {
             "title": "Modelo",
+            "qwen_hint": "El más preciso, pero ocupa mucho más.",
+            "tinyasr_hint": "Pequeño y rápido, algo menos preciso. Un idioma por frase.",
+        },
+        "vocabulary": {
+            "label": "Proyecto",
+            "none": "Sin proyecto",
+            "new": "Nuevo proyecto…",
+            "edit": "Editar…",
+            "title": "Vocabulario del proyecto",
+            "name": "Nombre del proyecto",
+            "words": "Grafías exactas",
+            "hint": "Separa las grafías con comas o saltos de línea, p. ej. useAuth, refreshToken. Máximo: {words} palabras / {chars} caracteres.",
+            "applies": "Se aplica junto con las palabras propias en la próxima grabación.",
+            "save": "Guardar",
+            "cancel": "Cancelar",
+            "delete": "Eliminar",
+            "delete_title": "¿Eliminar este proyecto?",
+            "delete_hint": "Se eliminarán sus grafías guardadas. Se conservarán las palabras propias globales.",
+            "invalid_name": "Introduce un nombre de 1–{chars} caracteres sin caracteres de control.",
+            "invalid_words": "Separa las grafías con comas o saltos de línea, sin caracteres de control: máximo {words} palabras / {chars} caracteres.",
+            "limit": "Puedes guardar hasta {count} proyectos. Elimina uno primero.",
         },
         "custom_words": {
             "title": "Palabras personalizadas",
@@ -156,6 +179,7 @@ strings = {
         },
         "model_failed": {
             "title": "Error al cargar el modelo",
+            "offline": "No se pudo descargar el modelo. Comprueba tu conexión a internet.",
         },
     },
     "overlay": {
